@@ -1452,3 +1452,14 @@ finding against the schema or the docs before editing the code it complains abou
 to earn its narrowness: one anchored message, the upstream issue cited in the comment, and a negative control
 in the fixture (a `queu: max` typo in the same section must still exit 1). "Do not blind the scanner" is not
 an argument against every `-ignore`; it is an argument against an `-ignore` nobody can falsify.
+
+## 2026-11-28 — a sequencing rule you override is a risk you accept in writing
+
+The roast said #1089 should land *after* #1070's first green `publish-crates.yml` dispatch, because the PR
+rewrites the trigger that produces that observation. It merged first anyway, on the owner's call, because the
+precondition was blocked in a place no code can reach (crates.io trusted-publisher UI config). The lesson is
+not "the rule was wrong" — it is that the record has to change when the order does: the roast file, the GOAP
+`action_last_completed` note and `progress/PROGRESS.md` now all three say the rewrite landed before the
+observation, so the first release failure under the new trigger gets attributed to the trigger change instead
+of reading as a fresh mystery. A sequencing exception that is only in someone's memory is indistinguishable
+from nobody having thought about it.

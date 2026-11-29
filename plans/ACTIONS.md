@@ -121,3 +121,13 @@ untyped `merge: bring main (97d7d95c)…` — the branch was re-created locally 
 v1.7.12), so `scripts/check-actionlint.sh` carries one anchored `-ignore` and its fixture proves a typo'd
 `queu: max` still fails. Still open on that PR: the diff split, and the roast's sequencing — #1070's first
 green `publish-crates.yml` dispatch should be observed before this lands.
+
+The queue is still empty as of 2026-11-28: #1089 merged as `4fb64523` and its branch is gone. Nothing was
+queued for it — the two red required contexts were cleared on the branch itself (`commitlint` on the remote
+head's untyped merge commit, replaced by a typed one over the identical tree; `lint` on actionlint rejecting
+the documented `concurrency.queue` key, now one anchored `-ignore` with a negative-control fixture). The
+roast's sequencing rule was overridden by explicit owner decision, so the release trigger rewrite landed
+before `#1070` had any green `publish-crates.yml` dispatch to observe (`#1070` stays owner-blocked on the
+crates.io trusted-publisher UI config, its only dispatch, 2026-11-17, failed in 22s). Open items now: `#1070`
+alone, plus two roast demands recorded but unmet on the landed diff (the commit split; an observed publish
+dispatch before the rewrite).
