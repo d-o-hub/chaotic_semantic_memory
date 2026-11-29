@@ -304,18 +304,21 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: clear_release_pipeline_red_contexts_1089   # 2026-11-27 (4th action):
-                               #   #1089 stays OPEN; this key names the completed work, not a merge.
-                               #   Both red required contexts were resolved, and neither was a defect
-                               #   in the ported pipeline. `commitlint` died on the remote head's
-                               #   untyped `merge: bring main (97d7d95c)…`; the branch was re-created
-                               #   locally with the typed `chore(release): merge main into the
-                               #   release-pipeline branch` over the identical tree (5b049273).
-                               #   `lint` died on `unexpected key "queue" for "concurrency" section`
-                               #   — `concurrency.queue` is documented GitHub syntax (single | max) that
-                               #   actionlint has not implemented (rhysd/actionlint#654, #657, open at
-                               #   v1.7.12), so `scripts/check-actionlint.sh` now carries one anchored
-                               #   `-ignore` with a negative-control fixture (`queu: max` still exits 1).
-                               #   Remaining from the roast: the diff split and the observed #1070
-                               #   publish dispatch before this lands. Verdict:
+  action_last_completed: land_release_pipeline_port_1089   # 2026-11-28: #1089 merged as
+                               #   4fb64523 and the branch was deleted. Both red required contexts
+                               #   it carried were artefacts, not defects: `commitlint` read the
+                               #   remote head's untyped `merge: bring main (97d7d95c)…` (the branch
+                               #   was re-created with a typed merge over the identical tree
+                               #   5b049273), and `lint` read actionlint's `unexpected key "queue"
+                               #   for "concurrency" section` on a documented GitHub key it has not
+                               #   implemented (rhysd/actionlint#654, #657; open at v1.7.12), now
+                               #   narrowed to one anchored `-ignore` with a negative-control fixture
+                               #   (`queu: max` still exits 1). ADR-0106 supersedes ADR-0042's trigger
+                               #   section and `release_wait_event_driven` is false above. Post-merge
+                               #   ci-truth: tip=4fb64523 state=green run=46144666518. Still open from
+                               #   the roast: the diff split (the port commit carries the workflow,
+                               #   release-derive.sh, docs and CHANGELOG together), and #1070 has had
+                               #   no green publish-crates.yml dispatch — its single run (2026-11-17)
+                               #   failed in 22s — so the trigger rewrite landed before that
+                               #   observation, by explicit owner decision. Record:
                                #   plans/PR_ROAST_2026_11_27.md.

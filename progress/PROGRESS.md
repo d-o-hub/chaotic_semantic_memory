@@ -3111,3 +3111,13 @@ fix keeps the key and suppresses exactly that anchored message, with a negative 
 in the same section still exits 1. Locally green: `check-actionlint.sh` 13 workflows rc 0,
 `test-check-actionlint.sh` 3/3, `check-script-catalog.sh`, `validate-workflows.sh --check` 0 errors,
 `validate-skill-format.sh` 33/33, skill cap 246/250.
+
+#1089 landed as `4fb64523` (squash, branch deleted) and `main`'s push CI is green on that head
+(`ci-truth tip=4fb64523 state=green run=46144666518`). All six required contexts passed on the exact head
+that landed (`Build CLI (linux-x64)`, Codacy, `commitlint`, `lint`, `test`, `mutation-test`; 39 checks pass,
+2 intentionally skipped), and the base was the current `main` tip at merge time (`97d7d95c`). The merge
+decision departed from the roast's sequencing rule deliberately: "#1070's first green `publish-crates.yml`
+dispatch before #1089 lands" was not satisfiable in this session, because the only dispatch in the
+repository's history (2026-11-17) failed in 22s and the fix is crates.io trusted-publisher UI configuration
+the owner has to enter. That trade — landing the trigger rewrite before the observation that is supposed to
+justify it — is the thing to remember if the first release under the new trigger misbehaves.
