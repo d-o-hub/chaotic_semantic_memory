@@ -100,20 +100,22 @@ world_state:
                                      #   (id-token: write, environment crates.io); no workflow reads
                                      #   secrets.CARGO_REGISTRY_TOKEN any more. Proven locally by
                                      #   scripts/test-verify-release-step.sh, not yet by a live dispatch.
-  release_run_drives_crates_io_publish: false       # release.yml's trigger-crates-io-publish POSTs the
-                                     #   dispatch and waits for that run's verdict (the GITHUB_TOKEN
-                                     #   recursion block exempts workflow_dispatch). Code + fixture on
-                                     #   this branch; false until a release run shows the job green
-                                     #   alongside 9/9 index rows. Until then the hand dispatch is the
-                                     #   path that has actually been tested.
-  crates_io_trusted_publishers_configured: false # 2026-11-17: the dry-run dispatch (run 44030925121)
-                                     #   proved the nine configs *exist* and name the wrong workflow:
-                                     #   the exchange answered HTTP 400, "does not match the workflow
-                                     #   filename publish-crates.yml in the JWT. Expected workflow
-                                     #   filenames: release.yml" once per crate. Fix is a crates.io UI
-                                     #   edit per crate (workflow file publish-crates.yml, environment
-                                     #   crates.io); no API reads or sets these, so the exchange stays the
-                                     #   only sensor. Revoking the old API token on crates.io is still
+  release_run_drives_crates_io_publish: false       # 2026-11-29 (ADR-0107): the publish is now a
+                                     #   `publish-crates` job inside release.yml (the nine configs name
+                                     #   that file), so a release run drives crates.io directly instead
+                                     #   of dispatching publish-crates.yml. Code + fixtures pass; still
+                                     #   false because no run has yet proven the exchange — the first
+                                     #   evidence available is an untagged dispatch of release.yml on
+                                     #   main, which exercises the exchange and publishes nothing.
+  crates_io_trusted_publishers_configured: false # 2026-11-17 (run 44030925121) proved the nine
+                                     #   configs *exist* and name `release.yml`; the JWT came from
+                                     #   publish-crates.yml, hence HTTP 400 per crate. ADR-0107 moved the
+                                     #   publisher into release.yml, so as of 2026-11-29 the configs and
+                                     #   the code agree and no crates.io UI edit is owed. The flag stays
+                                     #   false until an exchange actually succeeds (untagged dispatch of
+                                     #   release.yml on main), because "the configs look right" is not
+                                     #   evidence an exchange ran. Revoking the legacy API token is still
+                                     #   an owner action. Revoking the old API token on crates.io is still
                                      #   owed (ADR-0104).
   host_subprocesses_isolated_from_nix_env: true     # #949/#981: 37-case fixture; nix jobs use use-flakehub: false
   active_wave: 33
@@ -304,21 +306,18 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: land_release_pipeline_port_1089   # 2026-11-28: #1089 merged as
-                               #   4fb64523 and the branch was deleted. Both red required contexts
-                               #   it carried were artefacts, not defects: `commitlint` read the
-                               #   remote head's untyped `merge: bring main (97d7d95c)…` (the branch
-                               #   was re-created with a typed merge over the identical tree
-                               #   5b049273), and `lint` read actionlint's `unexpected key "queue"
-                               #   for "concurrency" section` on a documented GitHub key it has not
-                               #   implemented (rhysd/actionlint#654, #657; open at v1.7.12), now
-                               #   narrowed to one anchored `-ignore` with a negative-control fixture
-                               #   (`queu: max` still exits 1). ADR-0106 supersedes ADR-0042's trigger
-                               #   section and `release_wait_event_driven` is false above. Post-merge
-                               #   ci-truth: tip=4fb64523 state=green run=46144666518. Still open from
-                               #   the roast: the diff split (the port commit carries the workflow,
-                               #   release-derive.sh, docs and CHANGELOG together), and #1070 has had
-                               #   no green publish-crates.yml dispatch — its single run (2026-11-17)
-                               #   failed in 22s — so the trigger rewrite landed before that
-                               #   observation, by explicit owner decision. Record:
-                               #   plans/PR_ROAST_2026_11_27.md.
+  action_last_completed: move_crates_io_publish_into_release_yml_1070   # 2026-11-29: ADR-0107.
+                               #   Root cause of every failed crates.io publish, read off run
+                               #   44030925121: the nine trusted-publisher configs name `release.yml`
+                               #   while the JWT came from `publish-crates.yml` -> HTTP 400 per crate.
+                               #   The split existed only because crates.io refuses OIDC tokens minted
+                               #   from `workflow_run`, and ADR-0106 replaced that trigger with a `v*`
+                               #   tag push, so the publisher moved back into release.yml as the
+                               #   `publish-crates` job (environment crates.io, id-token: write,
+                               #   queue: max, 25-min bound) and `publish-crates.yml` +
+                               #   `trigger-crates-io-publish` are deleted. Untagged dispatch runs the
+                               #   exchange with --dry-run, which is the config sensor. Zero crates.io
+                               #   UI edits needed (the alternative was nine, in a console with no API).
+                               #   Fixtures: test-verify-release-step.sh 103/103, test-release-verdict.sh
+                               #   29/29. Both crates.io flags stay false until a dispatch proves the
+                               #   exchange; #1070 keeps the token revocation.

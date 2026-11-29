@@ -63,14 +63,15 @@ or run `gh workflow run release.yml -f tag=v<version>`.
 
 After the tag, `release.yml` runs end to end: `validate` (tag == root `[package].version`, CI + gate
 green for the tagged commit, changelog, version sync) → build matrix → `create-github-release`
-(SHA256SUMS + changelog notes) → `trigger-crates-io-publish`, which dispatches `publish-crates.yml`
-(`ref=refs/tags/v<version>`, `version=<version>`) and waits for that run's verdict. Publishing lives in
-`publish-crates.yml` because the crates.io trusted-publisher configs name **that** workflow file
-(ADR-0104), so a red dispatch job means the *other* run went wrong; open it. `verify-release` probes
-the nine index paths independently and stays red while any crate is missing, with a
-`Crates.io not published` annotation. That is the intended signal, not a flake. A hand dispatch
-(`gh workflow run publish-crates.yml -f ref=… -f version=…`) remains available, and is the only way to
-reach `dry_run=true`.
+(SHA256SUMS + changelog notes) → `publish-crates` (OIDC exchange, then the nine crates in dependency
+order) → npm publishes → `verify-release`. The publish **lives in `release.yml`** because the nine
+crates.io trusted-publisher configs name that workflow file, and crates.io matches the JWT's
+`job_workflow_ref` against it (ADR-0107; run 44030925121 answered 400 with `Expected workflow
+filenames: release.yml` while the job lived in another file). `verify-release` probes the nine index
+paths independently and stays red while any crate is missing, with a `Crates.io not published`
+annotation that points at `publish-crates`. That is the intended signal, not a flake. The recovery is
+re-dispatching the same tag (`gh workflow run release.yml -f tag=v<version>`); an **untagged** dispatch
+runs the exchange and the packaging without uploading, which is how to prove the configs.
 
 ## Platform-Specific Notes
 - **macOS arm64**: NEON SIMD intrinsics require explicit unsafe blocks
@@ -81,12 +82,15 @@ reach `dry_run=true`.
 1. For **each** of the nine crates — `csm-chaos`, `csm-core-lib`, `csm-traits`, `csm-embedding`,
    `csm-memory`, `csm-retrieval`, `csm-persistence`, `chaotic_semantic_memory`, `csm-duckdb` — open
    that crate's *Trusted Publishing* page on crates.io and add a publisher with owner `d-o-hub`,
-   repository `chaotic_semantic_memory`, workflow filename `publish-crates.yml`, and environment
+   repository `chaotic_semantic_memory`, workflow filename `release.yml`, and environment
    **exactly** `crates.io`. Nine crates means nine configs; one crate without a config is one
-   failing publish, not one failing workflow.
+   failing publish, not one failing workflow. Measured 2026-11-17: the nine configs already name
+   `release.yml`, which is why ADR-0107 moved the job there instead of asking for nine UI edits.
 2. The crates.io web UI is the only place these configs exist and there is no read-only endpoint
-   that lists them, so a gap surfaces at `publish-crates.yml`'s reconciliation step — after the
-   other crates have already uploaded. Nothing here can pre-flight it.
+   that lists them, so a gap surfaces at `publish-crates`'s reconciliation step — after the
+   other crates have already uploaded. Nothing here can pre-flight it, but an untagged dispatch of
+   `release.yml` performs the exchange without uploading, which is the cheapest check that the
+   configs match.
 3. A gap therefore produces a **partial publish**: crates.io scopes the minted token to the subset
    of crates whose trusted publishers match the assertion. The publish loop is idempotent, so the
    recovery is to create the missing config and re-dispatch the same `ref` + `version`; crates
@@ -116,10 +120,9 @@ reach `dry_run=true`.
    hazard is the reverse one: re-running the tagged commit's CI creates a **new** gate run for it, and
    that run re-reads the open-PR list — so never re-run it while PRs are open, or a green historical
    verdict is replaced by a queue-dependent refusal.
-   **It covers crates.io too.** The recovery run dispatches `publish-crates.yml` against the existing
+   **It covers crates.io too.** The recovery run publishes from the same file against the existing
    tag; the publish loop is idempotent, so crates already at that version are skipped. Every publish
    step is idempotent the same way: npm versions already published are skipped, and an existing GitHub
-   Release has its assets replaced. A direct `gh workflow run publish-crates.yml
-   -f ref=refs/tags/v0.3.9 -f version=0.3.9` remains available whenever you want to name the ref
-   yourself or pass `dry_run`. An **untagged** dispatch (`gh workflow run release.yml`) is a dry run:
-   it builds and packages every target but never publishes.
+   Release has its assets replaced. An **untagged** dispatch (`gh workflow run release.yml`) is a dry
+   run: it builds and packages every target, runs the crates.io exchange in `--dry-run` mode, and
+   uploads nothing.

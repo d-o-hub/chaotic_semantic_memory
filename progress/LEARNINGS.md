@@ -1463,3 +1463,13 @@ not "the rule was wrong" — it is that the record has to change when the order 
 observation, so the first release failure under the new trigger gets attributed to the trigger change instead
 of reading as a fresh mystery. A sequencing exception that is only in someone's memory is indistinguishable
 from nobody having thought about it.
+
+## 2026-11-29 — read the 400 before designing around the human
+
+The crates.io publish had been "blocked on nine owner UI edits" for two weeks. The 400 said exactly what
+was wrong and it was not a missing config: `Expected workflow filenames: release.yml` (x9) — the configs
+existed and named a file, and the job was in a different one. When a gate names the expected value, diff it
+against what your code sends before deciding who has to act. The split itself was correct when it was made
+(ADR-0104 moved the job because `workflow_run` tokens are refused); what went stale was the *reason*, and
+the fix was to notice the reason had expired in ADR-0106 and move the job back — one file, versus nine UI
+edits in a console with no API. Privilege-shaped blockers deserve a second look after any trigger change.

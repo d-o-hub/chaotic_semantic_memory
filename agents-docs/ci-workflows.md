@@ -3,8 +3,9 @@
 Every workflow in `.github/workflows/`, what fires it, and what it gates —
 so an agent never has to re-derive the pipeline from YAML (issue #1069).
 AGENTS.md names `ci.yml` (the sprint rules); `agents-docs/release-safety.md`
-owns the release trio (`release.yml` / `pre-release-gate.yml` /
-`publish-crates.yml`); this map covers the rest and the required-context list.
+owns the release pair (`release.yml` / `pre-release-gate.yml`); this map covers the rest
+and the required-context list. crates.io publishing is a job inside `release.yml` (ADR-0107),
+not a workflow of its own.
 
 ## Workflows
 
@@ -20,9 +21,8 @@ owns the release trio (`release.yml` / `pre-release-gate.yml` /
 | `pages.yml` | `push` to `main` | Publishes the mdBook (`book/`) to GitHub Pages. |
 | `dist.yml` | `workflow_dispatch` | Manual dist-channel build dispatch (see `dist-channel-selection` skill). |
 | `auto-release.yml` | `workflow_run` on CI completion (`main`) + `workflow_dispatch` | Release preparation and tagging: `prepare` derives the bump from conventional commits (`scripts/release-derive.sh`), opens/refreshes the `release/vX.Y.Z` PR and retires superseded proposals; `ship` (dispatch or next green `main` CI) tags the `main` tip and dispatches `release.yml -f tag=v*`. See `agents-docs/release-safety.md`. |
-| `release.yml` | `v*` tag push + `workflow_dispatch` (tag = release/recovery, empty = dry run) | Validates the tagged commit (tag == version, CI + Pre-Release Gate green for that SHA) → build matrix + provenance → GitHub Release → dispatches `publish-crates.yml` → npm publishes → `verify-release`. Never creates the tag. See `agents-docs/release-safety.md` and ADR-0106 (which supersedes ADR-0042's trigger model). |
+| `release.yml` | `v*` tag push + `workflow_dispatch` (tag = release/recovery, empty = dry run) | Validates the tagged commit (tag == version, CI + Pre-Release Gate green for that SHA) → build matrix + provenance → GitHub Release → `publish-crates` (OIDC token exchange, nine crates in dependency order) → npm publishes → `verify-release`. Never creates the tag. See `agents-docs/release-safety.md` and ADR-0106 (which supersedes ADR-0042's trigger model). |
 | `pre-release-gate.yml` | `workflow_run` on CI completion | The drain/refusal gate: refuses to release while unlabelled PRs are open; bounded wait, no `--auto` double-trigger. See the 2026-11-25 roast record and `github-ci-guardrails` skill. |
-| `publish-crates.yml` | `workflow_dispatch` | ADR-0104 OIDC crates.io publishing (30-min token; the trusted-publisher configs must name *this* workflow file). |
 
 ## Required merge contexts — and the one that is not in this tree
 

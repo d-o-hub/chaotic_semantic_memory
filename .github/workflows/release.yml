@@ -6,11 +6,13 @@ name: release
 #   - `v*` tag push: preflight (`validate`) verifies the tagged commit — the
 #     tag must equal the root `[package].version`, and CI plus the Pre-Release
 #     Gate must already be green for that exact commit — then the build matrix
-#     packages the CLI (and the WASM artifact), crates.io publishes through the
-#     `publish-crates.yml` dispatch (ADR-0104: crates.io refuses OIDC tokens
-#     minted from any trigger this file could carry the publish in), npm
-#     publishes the wrapper packages, and the release job creates the GitHub
-#     Release with `SHA256SUMS`.
+#     packages the CLI (and the WASM artifact), `publish-crates` exchanges an
+#     OIDC token for crates.io (ADR-0107: the nine trusted-publisher configs
+#     name this workflow file, and crates.io refuses tokens minted from the
+#     `workflow_run` event that used to trigger this file — which is the only
+#     reason the publish ever lived elsewhere), npm publishes the wrapper
+#     packages, and the release job creates the GitHub Release with
+#     `SHA256SUMS`.
 #   - tagged `workflow_dispatch`: release that tag end to end —
 #     `gh workflow run release.yml -f tag=vX.Y.Z`. A dispatch runs *this* file
 #     (the default branch's) against the tag's commit, so a pipeline fix
@@ -20,8 +22,11 @@ name: release
 #     replaced. This is the recovery path (it replaces the old
 #     `recover=true`/`recovery_tag` inputs).
 #   - untagged `workflow_dispatch`: dry run — build and package every target
-#     but never publish. Registry publication is always coupled to an immutable
-#     version tag and its GitHub Release.
+#     but never upload. `publish-crates` still runs, in `--dry-run` mode, because
+#     the crates.io token exchange is the only sensor for whether the nine
+#     trusted-publisher configs match, and it costs nothing to ask. Registry
+#     publication is always coupled to an immutable version tag and its GitHub
+#     Release.
 #
 # Tags are cut by `auto-release.yml`'s `ship` job (or by a human), never by
 # this workflow: a tag pushed with GITHUB_TOKEN does not trigger tag-push
@@ -394,14 +399,15 @@ jobs:
         retention-days: 30
         if-no-files-found: error
 
-  # crates.io publishing lives in publish-crates.yml, not in a job here. crates.io
-  # refuses OIDC tokens minted from events this file can be triggered by that a
-  # publish job could run under (ADR-0104), so publishing stays in its dedicated
-  # dispatch-triggered workflow — the trigger had to move, not the job. What this
-  # file can still do is cause a `workflow_dispatch` run of that workflow — the
-  # documented GITHUB_TOKEN recursion block exempts workflow_dispatch, so a
-  # dispatch posted from inside a run does create one. See
-  # trigger-crates-io-publish, right after create-github-release.
+  # crates.io publishing is a job in this file (`publish-crates`), not a separate
+  # dispatch-triggered workflow. It moved back here in ADR-0107 because the nine
+  # trusted-publisher configs name `release.yml`: crates.io matches the JWT's
+  # `job_workflow_ref` against that filename and answers 400 when it differs (run
+  # 44030925121, 2026-11-17). The split existed only because this workflow used to
+  # be `workflow_run`-triggered and crates.io refuses OIDC tokens minted from that
+  # event; ADR-0106 replaced the trigger with a `v*` tag push, which crates.io
+  # accepts from an ordinary job. Nine crates.io UI edits would have been the
+  # alternative and they cannot be automated — crates.io exposes no API for them.
 
   create-github-release:
     runs-on: ubuntu-24.04
@@ -479,143 +485,270 @@ jobs:
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  trigger-crates-io-publish:
+  publish-crates:
     runs-on: ubuntu-24.04
-    # The tag exists once validate has asserted it; waiting on
-    # create-github-release means the ref dispatched here is public and final.
+    # crates.io's trusted-publisher configs for these nine crates name *this*
+    # workflow file, so the OIDC token has to be minted by a job here: the JWT
+    # carries `job_workflow_ref` = `release.yml`, and crates.io answers 400 when
+    # that does not match the configured filename (run 44030925121, 2026-11-17:
+    # "Expected workflow filenames: release.yml" x9). Publishing lived in
+    # `publish-crates.yml` only because this workflow used to be `workflow_run`-
+    # triggered and crates.io refuses OIDC tokens minted from that event; ADR-0106
+    # moved the trigger to a `v*` tag push, so the constraint is gone and the job
+    # belongs where the configs already point. Nine UI edits vs. one file move.
+    #
+    # An untagged dispatch is the token-exchange sensor: it packages every crate
+    # and uploads nothing, which is the only way to prove the config match without
+    # spending a version (ADR-0107).
     needs: [validate, create-github-release]
-    if: needs.validate.outputs.release-needed == 'true'
+    if: >-
+      always() &&
+      needs.validate.result == 'success' &&
+      (needs.validate.outputs.release-needed == 'true' ||
+      (github.event_name == 'workflow_dispatch' && inputs.tag == ''))
+    # crates.io mints the exchange token with ACCESS_TOKEN_LIFETIME = 30 minutes.
+    # The bound sits under it so an over-long run dies on the job, not mid-upload
+    # with a 403 the loop would then report as a credential problem.
+    timeout-minutes: 25
+    # The environment is part of what crates.io matches: the configs were created
+    # against `crates.io` and an unset environment in the config accepts any value,
+    # so keeping the claim is safe under both readings.
+    environment: crates.io
     permissions:
       contents: read
-      actions: write
-    # publish-crates.yml bounds its own publish job at 25 min (ADR-0104 item 5, under
-    # crates.io's 30-minute token); this covers that plus queue time, and stays under
-    # the 40-minute job bound so the job reports the gap itself instead of the runner
-    # killing it mid-poll.
-    timeout-minutes: 40
+      # OIDC: the job exchanges a GitHub-issued identity token for a short-lived
+      # crates.io token, so the pipeline holds no long-lived publish credential.
+      id-token: write
+    # Serialized repository-wide: the skip-if-published probe below is
+    # check-then-act and a publish is permanent, so two runs must not race the
+    # same version into crates.io. `queue: max` keeps an already-pending publish
+    # queued instead of letting the default single slot cancel it -- a cancelled
+    # pending publish has to be re-triggered by hand. `cancel-in-progress` must
+    # stay false; with `queue: max`, true is a workflow validation error.
+    concurrency:
+      group: crates-io-publish-${{ github.repository }}
+      queue: max
+      cancel-in-progress: false
     env:
-      REPO: ${{ github.repository }}
       VERSION: ${{ needs.validate.outputs.version }}
-      RELEASE_SHA: ${{ needs.validate.outputs.release-sha }}
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.tag == '' }}
+      # Publish order is a dependency order: members, then the root crate they all
+      # path-depend on, then csm-duckdb, which needs the root in the index first.
+      # This is the only place the set is written; the member loop below skips the
+      # two crates that have their own steps rather than restating a second list.
+      CSM_PUBLISH_CRATES: >-
+        csm-chaos csm-core-lib csm-traits csm-embedding csm-memory csm-retrieval
+        csm-persistence chaotic_semantic_memory csm-duckdb
+      CSM_ROOT_CRATE: chaotic_semantic_memory
+      CSM_DUCKDB_CRATE: csm-duckdb
     steps:
-    - name: Dispatch publish-crates.yml and wait for its verdict
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        # A real release publishes the tag create-github-release just made public;
+        # the dry run publishes nothing, so it reads the dispatched ref.
+        ref: ${{ needs.validate.outputs.release-ref || github.sha }}
+        # Nothing in this job talks to GitHub over git: publishing needs the
+        # crates.io token only.
+        persist-credentials: false
+
+    - name: Install Rust
+      uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      with:
+        cache: false
+        toolchain: stable
+
+    - name: Confirm the checked-out tree declares the version being published
       run: |
-        WORKFLOW_FILE="publish-crates.yml"
-        TAG_REF="refs/tags/v${VERSION}"
-        POLL_SECONDS=30
-        DISCOVER_LIMIT=180
-        WAIT_LIMIT=2100
+        set -euo pipefail
+        # cargo metadata is the same view cargo publish will use, so this compares
+        # the validate output against what would actually go on the wire -- including
+        # a version inherited from [workspace.package], which a manifest grep misses.
+        # An unknown crate name reads as "none" and fails here rather than at the
+        # publish step, where it would fail after other crates had already landed.
+        METADATA="$(cargo metadata --format-version 1 --no-deps)"
+        MISMATCH=""
+        for crate in ${CSM_PUBLISH_CRATES}; do
+          declared="$(printf '%s' "${METADATA}" | jq -r --arg n "${crate}" \
+            '[.packages[] | select(.name == $n) | .version] | unique | join(",")')"
+          if [ "${declared}" != "${VERSION}" ]; then
+            MISMATCH="${MISMATCH} ${crate}=$( [ -n "${declared}" ] && echo "${declared}" || echo none )"
+          fi
+        done
+        if [ -n "${MISMATCH}" ]; then
+          echo "::error title=Version mismatch::the checked-out tree declares${MISMATCH}, the release says ${VERSION}"
+          exit 1
+        fi
+        echo "All nine crates declare ${VERSION}"
 
-        # Nothing below is interpolated by the runner: REPO/VERSION/RELEASE_SHA arrive
-        # through the job `env:` block, so dispatch and event text can only ever reach the
-        # shell as data.
-        before="$(gh api "repos/${REPO}/actions/workflows/${WORKFLOW_FILE}/runs?per_page=1" \
-          2>/dev/null | jq -r '.workflow_runs[0].id // 0' 2>/dev/null || true)"
-        if ! [[ "${before}" =~ ^[0-9]+$ ]]; then
-          MSG="could not read the last run id of ${WORKFLOW_FILE}, so a run this job "
-          MSG="${MSG}dispatches could not be told apart from an older one. Nothing was "
-          MSG="${MSG}published. Fix the Actions API read, then dispatch publish-crates.yml by hand."
-          echo "::error title=Crates.io dispatch blocked::${MSG}"
-          return 1 2>/dev/null || exit 1
+    - name: Request a crates.io OIDC token
+      id: crates-auth
+      uses: rust-lang/crates-io-auth-action@c6f97d42243bad5fab37ca0427f495c86d5b1a18 # v1.0.5
+
+    # The #967 predecessor of this step curled /api/v1/me with the registry
+    # credential and required HTTP 200. crates.io serves that route behind
+    # AuthCheck::only_cookie(), so a token -- valid or not -- can never get 200:
+    # the probe could only ever fail, and its fixture kept it alive. There is no
+    # read-only endpoint for trusted-publishing configs either, so the check that
+    # remains here is the one that is actually decidable: did the exchange return
+    # anything. The nine-config gap itself is caught by the reconciliation step.
+    - name: Refuse to publish on an empty token
+      env:
+        CARGO_REGISTRY_TOKEN: ${{ steps.crates-auth.outputs.token }}
+      run: |
+        set -euo pipefail
+        if [ -z "${CARGO_REGISTRY_TOKEN:-}" ]; then
+          echo "::error title=Crates.io OIDC::the exchange returned no token for ${VERSION}"
+          echo "Each crate needs a trusted publisher: owner d-o-hub, repository" \
+            "chaotic_semantic_memory, workflow release.yml, environment crates.io."
+          exit 1
+        fi
+        echo "crates.io exchange returned a token (lifetime 30 min, job bound 25 min)"
+
+    - name: Publish workspace crates incrementally
+      env:
+        CARGO_REGISTRY_TOKEN: ${{ steps.crates-auth.outputs.token }}
+      run: |
+        set -euo pipefail
+        PUBLISH_FLAGS="--allow-dirty"
+        if [ "${DRY_RUN}" = "true" ]; then
+          PUBLISH_FLAGS="${PUBLISH_FLAGS} --dry-run"
+          echo "dry-run: packaging only, nothing will be uploaded"
         fi
 
-        # The ref is sent twice, from one variable, on purpose: the top-level `ref` chooses
-        # which revision of publish-crates.yml runs, `inputs.ref` chooses the tree it checks
-        # out and publishes. Allow them to differ and a release would run one file against
-        # another tree. `version` is a required input there, and GitHub answers 422 for a
-        # missing one — so a wrong payload is a red job, not a silent no-op. `dry_run` is
-        # absent, so publish-crates.yml's default (false) applies: a release publishes for
-        # real, and a dry run stays a human decision.
-        jq -n --arg ref "${TAG_REF}" --arg ver "${VERSION}" \
-          '{ref: $ref, inputs: {ref: $ref, version: $ver}}' \
-          | gh api --method POST \
-              "repos/${REPO}/actions/workflows/${WORKFLOW_FILE}/dispatches" --input -
-        echo "Dispatched ${WORKFLOW_FILE} for ${TAG_REF}, version ${VERSION}."
+        # The pattern must be `-F` with escaped quotes: `"\"vers\":\"$VERSION\""` is
+        # quote-spliced by bash into `vers:0.3.9`, which the sparse index never
+        # contains (it stores `"vers":"0.3.9"`), so every check said "not published"
+        # for versions that were (#971) -- seven needless publish calls per run.
+        version_published() {
+          local crate="$1" path
+          path="$(bash scripts/crates-io-index-path.sh "${crate}")"
+          curl -sL "https://index.crates.io/${path}" | grep -qF "\"vers\":\"${VERSION}\""
+        }
 
-        # Match the spawned run by its head sha, not by recency alone: run ids are
-        # monotonic, but a concurrent manual dispatch of the same workflow would
-        # otherwise be waited on and credited with this release's outcome.
-        RUN_ID=""
-        waited=0
-        while [ "${waited}" -lt "${DISCOVER_LIMIT}" ]; do
-          RUN_ID="$(gh api \
-            "repos/${REPO}/actions/workflows/${WORKFLOW_FILE}/runs?event=workflow_dispatch&per_page=20" \
-            2>/dev/null \
-            | jq -r --argjson after "${before}" --arg sha "${RELEASE_SHA}" \
-              '[(.workflow_runs // [])[] | select(.id > $after and .head_sha == $sha)] | (.[0].id // empty)' \
-            2>/dev/null || true)"
-          if [ -n "${RUN_ID}" ]; then
-            break
+        FAILED=""
+        for crate in ${CSM_PUBLISH_CRATES}; do
+          case "${crate}" in
+            "${CSM_ROOT_CRATE}"|"${CSM_DUCKDB_CRATE}") continue ;;
+          esac
+          # A dry run uploads nothing, so skipping the published ones would turn
+          # the sensor into a no-op on a version that already shipped.
+          if [ "${DRY_RUN}" != "true" ] && version_published "${crate}"; then
+            echo "⏭️ ${crate}@${VERSION} already on crates.io, skipping"
+            continue
           fi
-          sleep "${POLL_SECONDS}"
-          waited=$((waited + POLL_SECONDS))
+          echo "Publishing ${crate}@${VERSION}..."
+          if cargo publish -p "${crate}" ${PUBLISH_FLAGS} > /tmp/publish.log 2>&1; then
+            echo "  ✅ ${crate}@${VERSION} published"
+          elif grep -qiE 'already (uploaded|exists)' /tmp/publish.log; then
+            echo "  ⏭️ ${crate}@${VERSION} already uploaded"
+          else
+            echo "  ❌ ${crate}@${VERSION} publish failed:"
+            tail -20 /tmp/publish.log
+            if grep -qiE 'authentication failed|403 Forbidden|401 Unauthorized' /tmp/publish.log; then
+              # An exchange that succeeded for some crates can still 403 for a crate
+              # with no matching trusted publisher: the token is scoped to the subset
+              # that matched. Aborting here is what makes the gap visible instead of
+              # burning the rest of the run; the reconciliation step names what landed.
+              echo "::error title=Crates.io credential::credential rejected while publishing ${crate}; aborting instead of repeating it per crate"
+              exit 1
+            fi
+            FAILED="${FAILED} ${crate}"
+          fi
+          sleep 15
         done
 
-        if [ -z "${RUN_ID}" ]; then
-          MSG="${WORKFLOW_FILE} created no workflow_dispatch run for ${RELEASE_SHA} within "
-          MSG="${MSG}$((DISCOVER_LIMIT / 60)) min. The usual cause is that ${WORKFLOW_FILE} is "
-          MSG="${MSG}not on the default branch yet — workflow_dispatch only fires for a file "
-          MSG="${MSG}that has already merged. crates.io is not proven for ${VERSION}."
-          echo "::error title=No crates.io run::${MSG}"
-          return 1 2>/dev/null || exit 1
+        if [ -n "${FAILED}" ]; then
+          echo "::error::Publish failed for:${FAILED}"
+          exit 1
         fi
-        RUN_URL="https://github.com/${REPO}/actions/runs/${RUN_ID}"
-        echo "Found run ${RUN_ID}: ${RUN_URL}"
 
-        STATE=""
-        CONCLUSION=""
-        waited=0
-        while [ "${waited}" -lt "${WAIT_LIMIT}" ]; do
-          run_json="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}" 2>/dev/null || true)"
-          STATE="$(jq -r '.status // "unknown"' <<< "${run_json}" 2>/dev/null || echo unknown)"
-          if [ "${STATE}" = "completed" ]; then
-            CONCLUSION="$(jq -r '.conclusion // "none"' <<< "${run_json}" 2>/dev/null || echo none)"
+    - name: Publish root crate to crates.io
+      env:
+        CARGO_REGISTRY_TOKEN: ${{ steps.crates-auth.outputs.token }}
+      run: |
+        set -euo pipefail
+        PUBLISH_FLAGS="--locked --allow-dirty"
+        if [ "${DRY_RUN}" = "true" ]; then
+          PUBLISH_FLAGS="${PUBLISH_FLAGS} --dry-run"
+        fi
+        CRATE_PATH="$(bash scripts/crates-io-index-path.sh "${CSM_ROOT_CRATE}")"
+        if [ "${DRY_RUN}" != "true" ] \
+          && curl -sL "https://index.crates.io/${CRATE_PATH}" | grep -qF "\"vers\":\"${VERSION}\""; then
+          echo "⏭️ ${CSM_ROOT_CRATE}@${VERSION} already on crates.io, skipping"
+        else
+          echo "Publishing ${CSM_ROOT_CRATE}@${VERSION}..."
+          cargo publish -p "${CSM_ROOT_CRATE}" ${PUBLISH_FLAGS}
+        fi
+
+    - name: Publish csm-duckdb
+      env:
+        CARGO_REGISTRY_TOKEN: ${{ steps.crates-auth.outputs.token }}
+      run: |
+        set -euo pipefail
+        PUBLISH_FLAGS="--allow-dirty"
+        if [ "${DRY_RUN}" = "true" ]; then
+          PUBLISH_FLAGS="${PUBLISH_FLAGS} --dry-run"
+        fi
+        DUCKDB_PATH="$(bash scripts/crates-io-index-path.sh "${CSM_DUCKDB_CRATE}")"
+        ROOT_PATH="$(bash scripts/crates-io-index-path.sh "${CSM_ROOT_CRATE}")"
+        if [ "${DRY_RUN}" != "true" ] \
+          && curl -sL "https://index.crates.io/${DUCKDB_PATH}" | grep -qF "\"vers\":\"${VERSION}\""; then
+          echo "⏭️ ${CSM_DUCKDB_CRATE}@${VERSION} already on crates.io, skipping"
+          exit 0
+        fi
+        if [ "${DRY_RUN}" = "true" ]; then
+          # Nothing is uploaded, so the registry-visibility wait has nothing to wait
+          # for; packaging is the whole point of the dry run.
+          cargo publish -p "${CSM_DUCKDB_CRATE}" ${PUBLISH_FLAGS}
+          exit 0
+        fi
+        # csm-duckdb path-depends on the root crate, so cargo resolves it from the
+        # registry: the root version has to be in the index before this publish.
+        echo "Waiting for ${CSM_ROOT_CRATE}@${VERSION} in sparse index..."
+        for attempt in $(seq 1 30); do
+          if curl -sL "https://index.crates.io/${ROOT_PATH}" | grep -qF "\"vers\":\"${VERSION}\""; then
+            echo "✅ ${CSM_ROOT_CRATE}@${VERSION} visible"
             break
           fi
-          sleep "${POLL_SECONDS}"
-          waited=$((waited + POLL_SECONDS))
+          sleep 15
         done
+        cargo publish -p "${CSM_DUCKDB_CRATE}" ${PUBLISH_FLAGS}
 
-        {
-          echo "## crates.io publish (v${VERSION})"
-          echo ""
-          echo "- dispatched \`${WORKFLOW_FILE}\` at \`${TAG_REF}\`"
-          echo "- run: <${RUN_URL}>"
-          echo "- outcome: \`${STATE}\` / \`${CONCLUSION}\`"
-        } >> "$GITHUB_STEP_SUMMARY"
-
-        if [ "${STATE}" != "completed" ]; then
-          if [ "${STATE}" = "waiting" ]; then
-            MSG="run ${RUN_ID} is parked on an environment approval; keep the crates.io "
-            MSG="${MSG}environment unguarded (agents-docs/release-safety.md) or a release "
-            MSG="${MSG}waits this long and still publishes nothing"
-            echo "::warning title=Crates.io environment held::${MSG}"
+    - name: Reconcile the sparse index against the published set
+      run: |
+        set -euo pipefail
+        if [ "${DRY_RUN}" = "true" ]; then
+          echo "dry-run: nothing was published, so there is nothing to reconcile"
+          exit 0
+        fi
+        # A partial publish is the failure mode this run cannot see from inside:
+        # crates.io scopes the exchange token to the subset of crates whose trusted
+        # publishers match, so one missing config 403s that crate alone and the loop
+        # still reports success for the rest. Re-probe every crate at the version the
+        # release claimed, and red the run when the index disagrees. The publish loop
+        # above is idempotent, so re-dispatching this workflow finishes what it lists.
+        MISSING=""
+        for crate in ${CSM_PUBLISH_CRATES}; do
+          path="$(bash scripts/crates-io-index-path.sh "${crate}")"
+          if curl -sL "https://index.crates.io/${path}" | grep -qF "\"vers\":\"${VERSION}\""; then
+            echo "✅ crates.io/${crate}@${VERSION}: Published"
+          else
+            echo "❌ crates.io/${crate}@${VERSION}: Missing"
+            MISSING="${MISSING} ${crate}"
           fi
-          MSG="${WORKFLOW_FILE} run ${RUN_ID} was still \`${STATE}\` after "
-          MSG="${MSG}$((WAIT_LIMIT / 60)) min, so crates.io is not proven for ${VERSION}. "
-          MSG="${MSG}Re-run that workflow, then re-run verify-release."
-          echo "::error title=Crates.io unpublished::${MSG}"
-          return 1 2>/dev/null || exit 1
+        done
+        if [ -n "${MISSING}" ]; then
+          echo "::error title=Partial publish::still missing from the index:${MISSING} -- re-dispatch release.yml for tag v${VERSION}"
+          exit 1
         fi
-        # publish-crates.yml exits 1 unless all nine crates are in the sparse index at
-        # this version, so its own success is the crates.io proof; nothing here re-probes
-        # the index — that would be a second, weaker copy of the same check.
-        if [ "${CONCLUSION}" != "success" ]; then
-          MSG="${WORKFLOW_FILE} run ${RUN_ID} finished \`${CONCLUSION}\` (${RUN_URL}). "
-          MSG="${MSG}Its reconciliation step names every crate missing at ${VERSION}, and "
-          MSG="${MSG}publishing is idempotent, so re-dispatch the same ref and version to "
-          MSG="${MSG}land the rest. verify-release stays red until then."
-          echo "::error title=Crates.io publish failed::${MSG}"
-          return 1 2>/dev/null || exit 1
-        fi
-        echo "✅ crates.io run ${RUN_ID} succeeded; its reconciliation step proved all nine crates at ${VERSION}."
+        echo "All nine crates are live at ${VERSION}"
+
   publish-npm-wasm:
     runs-on: ubuntu-24.04
     # npm publication waits for the crates.io handoff like every other
     # advertised channel: a release is advertised only once the whole surface
     # is proven.
-    needs: [validate, build-wasm, trigger-crates-io-publish]
+    needs: [validate, build-wasm, publish-crates]
     if: needs.validate.outputs.release-needed == 'true'
     environment: npm
     timeout-minutes: 30
@@ -683,7 +816,7 @@ jobs:
 
   publish-npm-cli:
     runs-on: ubuntu-24.04
-    needs: [validate, build-cli-matrix, trigger-crates-io-publish]
+    needs: [validate, build-cli-matrix, publish-crates]
     if: needs.validate.outputs.release-needed == 'true'
     environment: npm-cli
     timeout-minutes: 30
@@ -761,10 +894,10 @@ jobs:
 
   verify-release:
     runs-on: ubuntu-24.04
-    # trigger-crates-io-publish is in this list so the nine index probes are not racing
-    # the publish that is supposed to fill them. `if: always()` keeps the job running
+    # publish-crates is in this list so the nine index probes are not racing the
+    # publish that is supposed to fill them. `if: always()` keeps the job running
     # when that sibling fails, which is what names the half that is missing.
-    needs: [validate, create-github-release, publish-npm-wasm, publish-npm-cli, trigger-crates-io-publish]
+    needs: [validate, create-github-release, publish-npm-wasm, publish-npm-cli, publish-crates]
     if: always() && needs.validate.outputs.release-needed == 'true'
     timeout-minutes: 20
     permissions:
@@ -877,16 +1010,13 @@ jobs:
 
         if [ -n "$ERRORS" ]; then
           echo "::error::Partial release detected! Missing: ${ERRORS}"
-          # A crates.io miss now has a named cause in this same run: publishing there is
-          # a workflow_dispatch of publish-crates.yml (crates.io refuses OIDC tokens minted
-          # from this file's triggers), and trigger-crates-io-publish is the job
-          # that dispatches it and waits. Read that job first; the manual dispatch below is
-          # the recovery when it never ran. Say this or the red run reads as a flake, which
-          # is how 0.3.9 shipped half-done.
+          # A crates.io miss has a named cause in this same run: `publish-crates`
+          # publishes here, so read that job first. Re-dispatching this workflow for the
+          # same tag is the recovery, because publishing is idempotent. Say this or the
+          # red run reads as a flake, which is how 0.3.9 shipped half-done.
           if [[ "$ERRORS" == *crates.io/* ]]; then
-            MSG="see trigger-crates-io-publish in this run, then dispatch "
-            MSG="${MSG}publish-crates.yml with ref refs/tags/v${VERSION} and version "
-            MSG="${MSG}${VERSION} and re-run this job"
+            MSG="see publish-crates in this run, then re-dispatch "
+            MSG="${MSG}release.yml with tag v${VERSION} once that job's cause is fixed"
             echo "::error title=Crates.io not published::${MSG}"
           fi
           exit 1
@@ -934,7 +1064,7 @@ jobs:
     # Render the verdict from explicit sibling results, not a fixed sentence:
     # `if: always()` alone is what let a partial or absent release read as
     # routine; the results are read in scripts/release-verdict.sh.
-    needs: [validate, build-cli-matrix, build-wasm, create-github-release, publish-npm-wasm, publish-npm-cli, trigger-crates-io-publish, verify-release, verify-windows-npm]
+    needs: [validate, build-cli-matrix, build-wasm, create-github-release, publish-npm-wasm, publish-npm-cli, publish-crates, verify-release, verify-windows-npm]
     if: always()
     permissions:
       contents: read
@@ -955,6 +1085,6 @@ jobs:
         NPM_WASM_RESULT: ${{ needs.publish-npm-wasm.result }}
         NPM_CLI_RESULT: ${{ needs.publish-npm-cli.result }}
         RELEASE_RESULT: ${{ needs.create-github-release.result }}
-        CRATES_TRIGGER_RESULT: ${{ needs.trigger-crates-io-publish.result }}
+        CRATES_RESULT: ${{ needs.publish-crates.result }}
         VERIFY_RESULT: ${{ needs.verify-release.result }}
         WINDOWS_NPM_RESULT: ${{ needs.verify-windows-npm.result }}
