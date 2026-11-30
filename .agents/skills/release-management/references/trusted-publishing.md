@@ -18,23 +18,18 @@ Trusted Publishing uses OpenID Connect (OIDC) to verify CI/CD workflow identity 
 ### Which events can mint a crates.io token
 
 `crates_io_api::handlers::github::handle_github_token_inner` **refuses** OIDC assertions
-for `workflow_run` and `pull_request_target`. That is why crates.io publishing lives
-in `publish-crates.yml` on `workflow_dispatch`, whose trusted-publisher configs name
-that exact workflow filename (ADR-0104) — the publish cannot be moved into another
-workflow file without re-configuring all nine crates on crates.io.
+for `workflow_run` and `pull_request_target`, and it matches the assertion's workflow
+filename against the config. Both halves matter: `release.yml` publishes from a
+`publish-crates` job that runs on a `v*` tag push (selected events only), and it does so
+**in that file** because the nine configs name `release.yml` (ADR-0107; ADR-0104 chose a
+separate file only while this workflow was `workflow_run`-triggered). A job in another
+file is answered with `400 ... does not match the workflow filename ... in the JWT` — the
+measured failure of run 44030925121.
 
-What the event rules do **not** forbid is the *dispatch*. GitHub's recursion guard is
-documented to exempt `workflow_dispatch` and `repository_dispatch`, so a job inside the
-release run may POST a dispatch and get a real run out of it — which is exactly what
-`release.yml`'s `trigger-crates-io-publish` does, then waits for that run's verdict. The
-publishing token is still minted only in the dispatched run, on an accepted event.
-
-(A historical note: this section used to justify the dispatch with "`release.yml` pushes
-the tag with the runner's own `GITHUB_TOKEN`, and a `GITHUB_TOKEN` push spawns no
-workflow run at all". That is still true — now of `auto-release.yml`'s `ship` job, which
-is why `ship` also dispatches `release.yml` explicitly after pushing the tag — but since
-the port, `release.yml` itself fires on a tag push and simply keeps the publish in the
-dispatched workflow.)
+What the event rules do **not** forbid is the *dispatch*, which is why the old design
+could work at all — but it is no longer used here: nothing dispatches a publish. An
+untagged dispatch of `release.yml` runs the same job in `--dry-run` mode and is the
+cheapest way to prove the configs match, because the exchange happens before any upload.
 
 ### Requirements
 
@@ -59,13 +54,14 @@ dispatched workflow.)
    - Add a trusted publisher with:
      - Owner: `d-o-hub`
      - Repository: `chaotic_semantic_memory`
-     - Workflow filename: `publish-crates.yml` (the filename, not a path)
+     - Workflow filename: `release.yml` (the filename, not a path -- a job in another file
+       is answered with `400 ... does not match the workflow filename`)
      - Environment: `crates.io` — must match the job's `environment:` exactly
    - This repo has **nine** crates (`csm-chaos`, `csm-core-lib`, `csm-traits`,
      `csm-embedding`, `csm-memory`, `csm-retrieval`, `csm-persistence`,
      `chaotic_semantic_memory`, `csm-duckdb`); a config gap on one of them 403s that one
      crate and lets the other eight publish, because the minted token is scoped to the
-     subset whose configs match. The last step of `publish-crates.yml` re-probes the sparse
+     subset whose configs match. The last step of `publish-crates` re-probes the sparse
      index for all nine and reds the run on any gap.
 
 3. **Enable "Trusted Publishing Only" Mode** — only after all nine configs exist and the

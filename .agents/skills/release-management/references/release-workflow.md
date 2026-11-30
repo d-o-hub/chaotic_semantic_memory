@@ -86,19 +86,19 @@ included:
 ```bash
 # GitHub Release + npm + crates.io: retry missing artifacts for an existing tag
 gh workflow run release.yml -f tag=v0.3.9
-# → the same run dispatches publish-crates.yml for refs/tags/v0.3.9 and waits for its verdict
+# → the same run publishes crates from within release.yml, in dependency order
 ```
 
-Dispatch the crate workflow by hand when the release half is already verified and only the
-crates are missing, or when you want `dry_run=true`:
+Prove the crates.io side without spending a version — an **untagged** dispatch runs the
+`publish-crates` job with `DRY_RUN=true`: the OIDC exchange happens (that is the only
+sensor for the configs) and every `cargo publish` carries `--dry-run`, so nothing uploads.
 
 ```bash
-# crates.io: publish the same tag over OIDC, no secret involved
-gh workflow run publish-crates.yml -f ref=refs/tags/v0.3.9 -f version=0.3.9
+gh workflow run release.yml          # exchange + packaging, no upload
 ```
 
-`ref` and `version` are both required on `publish-crates.yml`, and `version` must be the
-bare `0.3.9` — the workflow cross-checks it against what the ref's manifests declare.
+The version comes from the tree's `Cargo.toml` and is cross-checked against what
+`cargo metadata` reports for all nine crates before the first upload.
 
 The recovery workflow:
 1. Resolves the tagged commit (`git rev-list -n 1 <tag>`) and runs the same `validate` as a tag
@@ -109,22 +109,21 @@ The recovery workflow:
 
 **Prerequisites for recovery:**
 - Nine **crates.io trusted-publisher configs** exist (owner `d-o-hub`, repository
-  `chaotic_semantic_memory`, workflow filename `publish-crates.yml`, environment exactly
+  `chaotic_semantic_memory`, workflow filename `release.yml`, environment exactly
   `crates.io`) — see `trusted-publishing.md`. No `CARGO_REGISTRY_TOKEN` is read by any
   workflow: #967's nine 403s came from that expired long-lived secret, and OIDC is what
-  replaced it. `publish-crates.yml`'s final step re-probes the sparse index for all nine and
+  replaced it. `publish-crates`'s final step re-probes the sparse index for all nine and
   reds the run on any gap, so a missing config shows up as a named missing crate rather than
-  a green run with eight of nine published. A `dry_run=true` dispatch does **not** prove the
-  configs — it never performs the exchange.
+  a green run with eight of nine published.
 - The tagged commit still has a green history: a tagged dispatch gates on the **newest** `CI` and
   `Pre-Release Gate` runs *for the commit the tag points at* (`git rev-list -n 1 <tag>`), not on the current head, so
   an open-PR queue does **not** block a recovery. Verify before promising either — for `v0.3.9`
   (`642238f0`) both are green (41104878082 / 41110522706). Re-running that commit's CI is the way to spoil it:
   the new gate run re-reads today's open-PR list and can refuse where history passed
-- `publish-crates.yml` has no CI gate of its own: it publishes whatever `ref` you name, so
-  naming a ref whose manifests disagree with `version` is the one thing that stops it. From
-  ADR-0104 a release names the ref for you, which makes that cross-check the only thing
-  between a mis-tagged release and nine `cargo publish` calls.
+- `publish-crates` has no CI gate of its own: it runs after `validate` has proven the tag,
+  and it refuses to publish unless `cargo metadata` reports the released version for all
+  nine crates. That cross-check is the only thing between a mis-tagged release and nine
+  `cargo publish` calls.
 - Workspace crate names must not be taken by unrelated projects (see below)
 
 ## crates.io name conflicts
@@ -153,13 +152,13 @@ done
 
 This section previously asserted a "default 15 minutes" wait timer on the `crates.io` environment and told
 you to remove it. Measured on this repo, `crates.io`, `npm` and `npm-cli` all report `protection_rules: []`;
-only `github-pages` carries a rule (`branch_policy`). Nothing can stall `publish-crates.yml` behind an approval
+only `github-pages` carries a rule (`branch_policy`). Nothing can stall `publish-crates` behind an approval
 or a timer, so a failed publish has a real cause — on v0.3.9 it was nine `403 authentication failed` uploads
 from a dead `CARGO_REGISTRY_TOKEN` (issue #967), not a waiting deployment. Keep it that way: reviewers on the
 `crates.io` environment would park the job *between* crate uploads, which is how a partial publish is made.
-Since ADR-0104 the stall is no longer invisible: `release.yml`'s `trigger-crates-io-publish` waits that run
-out (38 minutes of waiting inside its 40-minute job) and goes red with `parked on an environment approval`, so
-adding protection turns every release into a partially published one you have to notice.
+Since ADR-0107 the publish is a job in `release.yml`, so a protection rule on `crates.io` parks the
+release run itself — visible as a job held at `Waiting for approval` rather than a separate workflow
+expiring its wait. That is louder, not safer: the job sits between crate uploads.
 
 ```bash
 gh api repos/{owner}/{repo}/environments \

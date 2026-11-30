@@ -106,7 +106,7 @@ grep -q "^\[${VERSION}\]:" CHANGELOG.md
 
 | Target | Method | When |
 |--------|--------|------|
-| crates.io | OIDC Trusted Publishing | `release.yml` dispatches `publish-crates.yml` and waits; hand dispatch for recovery or `dry_run` |
+| crates.io | OIDC Trusted Publishing | `publish-crates` job inside `release.yml` (the configs name that file); untagged dispatch = exchange + `--dry-run` |
 | npm packages | `npm publish --provenance` / OIDC | Same |
 | GitHub Release | `softprops/action-gh-release` | Same |
 | GitHub Pages | mdBook deploy | Docs path on main / release jobs |
@@ -140,7 +140,7 @@ deployment still waiting — run it to confirm a wait exists, not to explain a f
 | **Human / PR** | Bump `Cargo.toml`, changelog, sync-version, merge via PR |
 | **`auto-release.yml`** | Green CI on `main` → derive bump → open/refresh `release/vX.Y.Z` PR → after merge, `ship` tags the main tip and dispatches `release.yml` |
 | **`release.yml`** | Validates the tagged commit (tag == version, CI + gate green) → package → GitHub release + npm → dispatch the crates.io publish (never creates the tag, never mints a crates.io token itself) |
-| **`publish-crates.yml`** | Dispatched by `release.yml`'s `trigger-crates-io-publish` with that release's `ref` + `version` (or by hand) → OIDC exchange → publish the nine crates |
+| **`release.yml` → `publish-crates`** | OIDC exchange → publish the nine crates in dependency order → re-probe the index; runs on a tag push, and on an untagged dispatch in `--dry-run` mode |
 
 If a required artifact already exists, the corresponding publish step skips it (idempotent). Manual tag push is now a *normal* trigger; recovery of a partial release is the tagged dispatch `gh workflow run release.yml -f tag=v*`, approval-gated — see `references/release-workflow.md`.
 
@@ -163,10 +163,10 @@ LOC, WASM size and version sync; run `cargo deny check` too when dependencies ch
 `verify-release` enumerates the full set — **9** crates.io index paths, both npm packages, and the expected
 release assets (5 CLI targets → 7 files with `SHA256SUMS` and the WASM tarball, from the same
 `scripts/release-cli-matrix.sh` output that drives the build) — and accumulates misses instead of aborting at
-the first. It waits on `trigger-crates-io-publish`, so the crates it probes are the ones that workflow just
+the first. It waits on `publish-crates`, so the crates it probes are the ones that job just
 tried to publish: a crates.io gap is a *failure with a named job to open*, not an instruction to go dispatch
 something by hand — re-driving the release with `gh workflow run release.yml -f tag=v*` is the recovery path
-(the hand `publish-crates.yml` dispatch covers a crates-only gap, and an untagged `release.yml` dispatch is
+(re-dispatching that tag covers a crates-only gap, and an untagged `release.yml` dispatch is
 the build-only dry run). Inside the
 publishing path, the set is split across steps — seven members in one loop, then the root crate, then
 `csm-duckdb` last because it path-depends on the root and polls the sparse index for it — so read every

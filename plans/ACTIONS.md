@@ -131,3 +131,12 @@ before `#1070` had any green `publish-crates.yml` dispatch to observe (`#1070` s
 crates.io trusted-publisher UI config, its only dispatch, 2026-11-17, failed in 22s). Open items now: `#1070`
 alone, plus two roast demands recorded but unmet on the landed diff (the commit split; an observed publish
 dispatch before the rewrite).
+
+The queue is still empty as of 2026-11-29: the crates.io root cause was found and fixed without queueing.
+Run 44030925121's 400 said it plainly — the nine trusted-publisher configs name `release.yml`, the JWT came
+from `publish-crates.yml`. That split existed only because crates.io refuses OIDC tokens minted from
+`workflow_run`, and ADR-0106 had already replaced that trigger with a `v*` tag push, so ADR-0107 moves the
+publisher back into `release.yml` (job `publish-crates`) and deletes `publish-crates.yml` plus the
+dispatch-and-poll job. Zero crates.io UI edits; an untagged dispatch of `release.yml` is now the config
+sensor. Remaining on #1070: revoke the legacy API token, and flip both crates.io flags once a dispatch
+proves the exchange.

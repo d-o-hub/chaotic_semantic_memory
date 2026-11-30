@@ -1463,3 +1463,25 @@ not "the rule was wrong" — it is that the record has to change when the order 
 observation, so the first release failure under the new trigger gets attributed to the trigger change instead
 of reading as a fresh mystery. A sequencing exception that is only in someone's memory is indistinguishable
 from nobody having thought about it.
+
+## 2026-11-29 — read the 400 before designing around the human
+
+The crates.io publish had been "blocked on nine owner UI edits" for two weeks. The 400 said exactly what
+was wrong and it was not a missing config: `Expected workflow filenames: release.yml` (x9) — the configs
+existed and named a file, and the job was in a different one. When a gate names the expected value, diff it
+against what your code sends before deciding who has to act. The split itself was correct when it was made
+(ADR-0104 moved the job because `workflow_run` tokens are refused); what went stale was the *reason*, and
+the fix was to notice the reason had expired in ADR-0106 and move the job back — one file, versus nine UI
+edits in a console with no API. Privilege-shaped blockers deserve a second look after any trigger change.
+
+## 2026-11-29 — a green CI cannot see a lockfile, and a commit message can be wrong about `main`
+
+Two commits, one green head, and the unreliable part was not the code. `Cargo.lock` grew 1204 lines
+(196 version bumps, 13 added packages) with no manifest change, and the next commit explained the
+resulting `.d.ts` churn as pre-existing on `main` — while `main` pinned the older `wasm-bindgen` and
+its `wasm` job was green two hours before that claim was written. Test a "pre-existing" claim against
+the baseline *ref*, not the diff: `git show origin/main:Cargo.lock | grep -A2 'name = "wasm-bindgen"'`
+plus the baseline run's job list settles it in one command, and both were green. When the churn is not
+needed by the fix, re-create rather than rebase: the new branch keeps `main`'s dependency set exactly
+and the refresh becomes its own decidable PR. A wrong rationale is a defect even when every required
+context passes, because the next reader inherits the explanation, not the CI log.

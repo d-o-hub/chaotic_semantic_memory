@@ -19,12 +19,13 @@
 # Inputs are environment variables (empty is rendered as "skipped"):
 #   VERSION, EVENT_NAME, RELEASE_NEEDED, DRY_RUN, VALIDATE_RESULT,
 #   BUILD_CLI_RESULT, BUILD_WASM_RESULT, NPM_WASM_RESULT, NPM_CLI_RESULT,
-#   RELEASE_RESULT, CRATES_TRIGGER_RESULT, VERIFY_RESULT, WINDOWS_NPM_RESULT
-# CRATES_TRIGGER_RESULT is `trigger-crates-io-publish`, the job that dispatches
-# publish-crates.yml and waits for it. It is reported separately from VERIFY_RESULT on
-# purpose: crates.io publishing lives in another workflow (ADR-0104), so its failure is
-# a named job, not a mysterious index miss. VERIFY_RESULT still probes all nine rows, so
-# a crates gap is caught even when the trigger job never ran.
+#   RELEASE_RESULT, CRATES_RESULT, VERIFY_RESULT, WINDOWS_NPM_RESULT
+# CRATES_RESULT is `publish-crates`, the job that exchanges the OIDC token and
+# publishes the nine crates from this same workflow file (ADR-0107). It is reported
+# separately from VERIFY_RESULT on purpose: a crates.io failure is a named job, not a
+# mysterious index miss, and the two disagree in the interesting case — the job can
+# succeed while a crate is missing (a scoped token 403s one crate), which is exactly
+# what VERIFY_RESULT's nine index probes catch.
 # Since the tag-push port, `release.yml` runs on `v*` tag pushes and dispatches; the
 # trigger that used to produce "not-a-release" (a skipped `validate` under the old
 # workflow_run trigger) can no longer occur, and the untagged-dispatch dry run gets its
@@ -73,7 +74,7 @@ else
         "build-wasm:$(result "${BUILD_WASM_RESULT:-}")" \
         "publish-npm-wasm:$(result "${NPM_WASM_RESULT:-}")" \
         "publish-npm-cli:$(result "${NPM_CLI_RESULT:-}")" \
-        "trigger-crates-io-publish:$(result "${CRATES_TRIGGER_RESULT:-}")" \
+        "publish-crates:$(result "${CRATES_RESULT:-}")" \
         "create-github-release:$(result "${RELEASE_RESULT:-}")" \
         "verify-windows-npm:$(result "${WINDOWS_NPM_RESULT:-}")"; do
         job="${pair%%:*}"

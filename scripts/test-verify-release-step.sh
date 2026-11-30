@@ -23,18 +23,20 @@
 #
 # Case group two is the sharpness control: it un-fixes the extracted body with sed
 # and requires the *bug* to reappear. Without it the fixture could pass on a step
-# that had silently regressed. The `publish-crates.yml` groups replay the same #971
+# that had silently regressed. The crates.io publish groups replay the same #971
 # pattern where the dead branch meant seven needless `cargo publish` calls rather
 # than one wrong word in a summary.
 #
 # Since the crates.io migration, this fixture is also the only gate standing between
-# the OIDC design and a silent regression, so it carries structural assertions on
-# both workflow files (ADR-0104). Those lock properties no replay can show: that the
-# token comes from the OIDC exchange and never from a stored secret, that the
-# exchange step runs before anything consumes it, that the job's bound sits under
-# crates.io's 30-minute token lifetime, and that release.yml no longer owns a crate
-# job at all. Every one of them was mutation-checked against a broken copy of the
-# workflow, because a `grep -q` over YAML that cannot fail is decoration.
+# the OIDC design and a silent regression, so it carries structural assertions on the
+# workflow (ADR-0104, ADR-0107). Those lock properties no replay can show: that the
+# token comes from the OIDC exchange and never from a stored secret, that the exchange
+# step runs before anything consumes it, that the job's bound sits under crates.io's
+# 30-minute token lifetime, that the publish job lives in release.yml -- where the nine
+# trusted-publisher configs point -- and that its trigger is a tag push rather than the
+# `workflow_run` crates.io refuses. Every one of them was mutation-checked against a
+# broken copy of the workflow, because a `grep -q` over YAML that cannot fail is
+# decoration.
 #
 # No network: curl/npm/gh/cargo are stubbed on PATH. `sleep` is stubbed *inside*
 # the extracted body (245 s of backoff per miss is not the subject) — that is the
@@ -63,7 +65,10 @@ cd "${REPO_ROOT}" || exit 2
 # Both paths are overridable so a deliberately broken copy can be the negative
 # control for the structural group: an assertion nobody has seen fail is a guess.
 WORKFLOW="${CSM_RELEASE_WORKFLOW:-${REPO_ROOT}/.github/workflows/release.yml}"
-PUBLISH_WORKFLOW="${CSM_PUBLISH_WORKFLOW:-${REPO_ROOT}/.github/workflows/publish-crates.yml}"
+# ADR-0107 moved the publish job back into release.yml (the nine crates.io
+# trusted-publisher configs name that file), so both variables point at it; they are
+# kept apart because the replays below are keyed on the job, not the file.
+PUBLISH_WORKFLOW="${CSM_PUBLISH_WORKFLOW:-${WORKFLOW}}"
 
 if ! python3 -c 'import yaml' 2>/dev/null; then
     # Same convention as the LLM-context gate in scripts/validate.sh: a required run
@@ -228,6 +233,7 @@ structural_checks() {
     local status message
     if ! python3 - "${PUBLISH_WORKFLOW}" "${WORKFLOW}" \
         > "${TEST_DIR}/structural.tsv" 2> "${TEST_DIR}/structural.err" <<'PY'
+import os
 import re
 import sys
 import yaml
@@ -240,12 +246,12 @@ def check(name, ok, got=''):
     checks.append((name, bool(ok), '' if ok else ' -- got %s' % (got,)))
 
 
-pub_raw = open(publish_path, encoding='utf-8').read()
 rel_raw = open(release_path, encoding='utf-8').read()
-pub = yaml.safe_load(pub_raw)
 rel = yaml.safe_load(rel_raw)
 
-job = pub['jobs']['publish']
+job = (rel.get('jobs') or {}).get('publish-crates')
+if job is None:
+    sys.exit('fixture: release.yml has no publish-crates job (ADR-0107)')
 steps = job['steps']
 jobenv = job.get('env') or {}
 step_env = [s.get('env') or {} for s in steps]
@@ -253,10 +259,10 @@ token_steps = [i for i, e in enumerate(step_env) if 'CARGO_REGISTRY_TOKEN' in e]
 auth = [i for i, s in enumerate(steps) if 'crates-io-auth-action' in str(s.get('uses', ''))]
 bodies = [str(s.get('run', '')) for s in steps]
 
-check('publish-crates.yml asks for exactly contents:read + id-token:write',
+check('the publish job asks for exactly contents:read + id-token:write',
       job.get('permissions') == {'contents': 'read', 'id-token': 'write'}, job.get('permissions'))
-check('the workflow declares no default permissions',
-      pub.get('permissions') == {}, pub.get('permissions'))
+check('the workflow keeps read-only default permissions',
+      rel.get('permissions') == {'contents': 'read'}, rel.get('permissions'))
 check('the job runs in the crates.io environment (a publisher without it is refused)',
       job.get('environment') == 'crates.io', job.get('environment'))
 bound = job.get('timeout-minutes')
@@ -266,11 +272,16 @@ check('the job is bounded under the 30-minute lifetime of an exchange token',
 # PyYAML reads the `on:` key as the boolean True -- YAML 1.1 treats `on` as a reserved
 # word. A checker that only asked for the string 'on' would find no triggers at all and
 # report a forbidden workflow_run as merely absent, which reads as a pass.
-triggers = pub.get(True, pub.get('on'))
-check('workflow_dispatch is the only trigger (crates.io refuses workflow_run and pull_request_target)',
-      isinstance(triggers, dict) and list(triggers) == ['workflow_dispatch'], triggers)
-check('the job cannot be cancelled mid-upload',
-      (pub.get('concurrency') or {}).get('cancel-in-progress') is False, pub.get('concurrency'))
+triggers = rel.get(True, rel.get('on')) or {}
+# This is the property that let the job move back: crates.io refuses OIDC tokens minted
+# from `workflow_run` (ADR-0104), so a publish job here is only legal because the trigger
+# is now a tag push. Re-introducing workflow_run must red this line, not the release.
+check('release.yml is tag-push/dispatch triggered, never workflow_run',
+      set(triggers) == {'push', 'workflow_dispatch'}
+      and (triggers.get('push') or {}).get('tags') == ['v*'], list(triggers))
+job_conc = job.get('concurrency') or {}
+check('the job cannot be cancelled mid-upload and queues instead of replacing a pending run',
+      job_conc.get('cancel-in-progress') is False and job_conc.get('queue') == 'max', job_conc)
 
 check('exactly one step uses the crates.io OIDC action', len(auth) == 1, auth)
 if len(auth) == 1:
@@ -280,7 +291,7 @@ if len(auth) == 1:
     check('the action is pinned to a commit SHA, not a moving tag',
           bool(re.search(r'@[0-9a-f]{40}$', uses)), uses)
     check('the pin says v1.0.5 in the file itself (PyYAML drops comments, so grep the raw text)',
-          bool(re.search(r'crates-io-auth-action@[0-9a-f]{40} # v1\.0\.5', pub_raw)), uses)
+          bool(re.search(r'crates-io-auth-action@[0-9a-f]{40} # v1\.0\.5', rel_raw)), uses)
     check('the exchange runs before anything consumes a token',
           bool(token_steps) and min(token_steps) > auth[0], (auth[0], token_steps))
 
@@ -290,8 +301,8 @@ check('every crates.io token comes from the exchange, none from a stored secret'
       all(step_env[i]['CARGO_REGISTRY_TOKEN'] == '${{ steps.crates-auth.outputs.token }}'
           for i in token_steps),
       [step_env[i]['CARGO_REGISTRY_TOKEN'] for i in token_steps])
-check('publish-crates.yml never names CARGO_REGISTRY_TOKEN as a secret',
-      'secrets.CARGO_REGISTRY_TOKEN' not in pub_raw)
+check('the jobs never name CARGO_REGISTRY_TOKEN as a secret',
+      'secrets.CARGO_REGISTRY_TOKEN' not in rel_raw)
 
 # Dispatch text inside a run: body is a shell-injection surface, and ref/version are
 # exactly what an operator types at dispatch time.
@@ -301,8 +312,9 @@ check('no run: body interpolates an expression (event text reaches the shell onl
 check('the checkout keeps no credential for a ref named at dispatch time',
       (steps[0].get('with') or {}).get('persist-credentials') is False, steps[0].get('with'))
 
-check('the published crate set is written exactly once in this file',
-      pub_raw.count('csm-core-lib') == 1, pub_raw.count('csm-core-lib'))
+check('the publish job names the crate set in one place, not once per step',
+      str(jobenv.get('CSM_PUBLISH_CRATES', '')).count('csm-core-lib') == 1,
+      jobenv.get('CSM_PUBLISH_CRATES'))
 crates = str(jobenv.get('CSM_PUBLISH_CRATES', '')).split()
 check('the two crates with their own steps are still members of that set',
       {jobenv.get('CSM_ROOT_CRATE'), jobenv.get('CSM_DUCKDB_CRATE')} <= set(crates),
@@ -312,98 +324,123 @@ hard_paths = [ln.strip() for b in bodies for ln in b.splitlines()
 check('every index URL is built by crates-io-index-path.sh, none hand-spliced',
       not hard_paths, hard_paths)
 
-check('release.yml no longer owns a crate-publish job',
-      'publish-crates' not in (rel.get('jobs') or {}), sorted(rel.get('jobs') or {}))
+# ADR-0107: the job lives here because crates.io matches the JWT's job_workflow_ref
+# against the trusted-publisher config, and those nine configs name release.yml.
 needing = [name for name, j in (rel.get('jobs') or {}).items()
            if 'publish-crates' in ([j['needs']] if isinstance(j.get('needs'), str)
                                    else (j.get('needs') or []))]
-check('no release.yml job waits on the removed crate job', not needing, needing)
-check('release.yml no longer reads a crates.io secret',
+check('every advertised channel and the verifier wait on the publish job',
+      {'publish-npm-wasm', 'publish-npm-cli', 'verify-release'} <= set(needing), needing)
+check('release.yml never reads a stored crates.io secret',
       'secrets.CARGO_REGISTRY_TOKEN' not in rel_raw)
-check('release.yml no longer reads the removed job context',
-      'needs.publish-crates' not in rel_raw)
+check('notify reads the publish job result instead of the retired dispatch result',
+      'needs.publish-crates.result' in rel_raw and 'CRATES_TRIGGER_RESULT' not in rel_raw)
+check('the retired dispatch workflow is gone',
+      not os.path.exists(os.path.join(os.path.dirname(os.path.abspath(release_path)),
+                                      'publish-crates.yml')))
+
+# The dry-run contract ADR-0107 sells: an untagged dispatch runs the token exchange and
+# uploads nothing, so it must not be stopped by a preflight only a real release needs --
+# and could not pass one anyway, because Pre-Release Gate is workflow_run-triggered on
+# `main` alone (pre-release-gate.yml), which leaves a branch head with no gate run at all.
+# Run 46389783527 is the observation: an untagged dispatch on a PR head was refused at
+# that step with "CI ... is queued/, expected completed/success".
+def preflight_guarded(doc):
+    vsteps = ((doc.get('jobs') or {}).get('validate') or {}).get('steps') or []
+    hits = [s for s in vsteps
+            if str(s.get('name', '')).startswith('Verify CI and Pre-Release Gate are green')]
+    return len(hits) == 1 and 'inputs.tag != ' in str(hits[0].get('if', ''))
+
+check('the dry run skips the CI + Pre-Release Gate preflight (no branch head can satisfy it)',
+      preflight_guarded(rel))
+mutant = yaml.safe_load(rel_raw)
+for step in ((mutant.get('jobs') or {}).get('validate') or {}).get('steps') or []:
+    if str(step.get('name', '')).startswith('Verify CI and Pre-Release Gate are green'):
+        step.pop('if', None)
+check('self-control: that same preflight with its guard removed fails the predicate',
+      not preflight_guarded(mutant))
+check('a tag push still reaches the preflight (the guard is a dry-run exemption only)',
+      all(step.get('if') == "github.event_name == 'push' || inputs.tag != ''"
+          for step in ((rel.get('jobs') or {}).get('validate') or {}).get('steps') or []
+          if str(step.get('name', '')).startswith(
+              ('Verify CI and Pre-Release Gate are green',
+               'Assert the tag matches the workspace version',
+               'Assert the release tag exists'))),
+      [step.get('if') for step in ((rel.get('jobs') or {}).get('validate') or {}).get('steps') or []])
+
+
+# setup-rust-toolchain exports CARGO_BUILD_WARNINGS=deny, so a manifest lint reds the
+# build after it has already succeeded: run 46393422167 died in build-cli-matrix,
+# build-wasm and publish-crates on "warnings are denied by `build.warnings`", and
+# publish-crates dressed it up as "failed to verify package tarball". ci.yml:457 carries
+# the same override; this keeps the release path from re-inheriting deny on the next edit.
+def warnings_allowed(doc):
+    return str((doc.get('env') or {}).get('CARGO_BUILD_WARNINGS', '')).lower() in ('allow',
+                                                                                   'warn')
+
+
+check('the release path does not inherit deny-warnings from the toolchain action',
+      warnings_allowed(rel))
+mutant_env = yaml.safe_load(rel_raw)
+(mutant_env.get('env') or {}).pop('CARGO_BUILD_WARNINGS', None)
+check('self-control: that same workflow without the override fails the predicate',
+      not warnings_allowed(mutant_env))
+
+
+# The matrix cross-compiles linux/arm64 on an x86_64 runner, so executing that artifact
+# is an Exec format error, not a smoke test: run 46400465707 failed that way (exit 126)
+# after the build itself had succeeded. Native entries must still execute the binary;
+# the cross entry must assert its architecture instead of running it.
+def cross_compile_guarded(doc):
+    msteps = (((doc.get('jobs') or {}).get('build-cli-matrix') or {}).get('steps') or [])
+    executing = [s for s in msteps if str(s.get('run', '')).lstrip().startswith('./target/')]
+    guarded = all("matrix.arch != 'arm64'" in str(s.get('if', '')) for s in executing)
+    asserting = [s for s in msteps if 'readelf' in str(s.get('run', ''))]
+    return bool(executing) and guarded and bool(asserting)
+
+
+check('the cross-compiled arm64 artifact is never executed on the x86_64 runner',
+      cross_compile_guarded(rel))
+mutant_matrix = yaml.safe_load(rel_raw)
+for step in ((mutant_matrix.get('jobs') or {}).get('build-cli-matrix') or {}).get('steps') or []:
+    step.pop('if', None)
+check('self-control: the same matrix jobs with their guards removed fail the predicate',
+      not cross_compile_guarded(mutant_matrix))
 check('release.yml no longer reads the identity variable the dead probe used',
       'vars.CRATES_IO_EXPECTED_LOGIN' not in rel_raw)
 
-# The release-to-crates.io handoff: release.yml cannot publish itself (crates.io refuses
-# a workflow_run token), so it dispatches publish-crates.yml and waits for that run's own
-# verdict. These are the properties that keep the handoff from becoming a silent no-op:
-# a POST whose response nobody reads would turn "we forgot crates.io again" into a green
-# release, which is the exact failure this whole change is meant to end.
-trig = (rel.get('jobs') or {}).get('trigger-crates-io-publish')
-check('release.yml dispatches the crates.io publish instead of skipping it',
-      isinstance(trig, dict), sorted((rel.get('jobs') or {})))
-if isinstance(trig, dict):
-    tsteps = trig.get('steps') or []
-    tbodies = [str(s.get('run', '')) for s in tsteps]
-    tall = '\n'.join(tbodies)
-    check('the dispatch job asks for exactly contents:read + actions:write',
-          trig.get('permissions') == {'contents': 'read', 'actions': 'write'},
-          trig.get('permissions'))
-    check('the dispatch job has no crates.io environment of its own',
-          'environment' not in trig, trig.get('environment'))
-    check('the dispatch only runs for a release that was actually made',
-          trig.get('if') == "needs.validate.outputs.release-needed == 'true'", trig.get('if'))
-    tneeds = ([trig['needs']] if isinstance(trig.get('needs'), str)
-              else (trig.get('needs') or []))
-    check('the tag and the release exist before a ref is dispatched on',
-          {'validate', 'create-github-release'} <= set(tneeds), tneeds)
-    tb = trig.get('timeout-minutes')
-    check('the dispatch job is bounded, so a hung publish cannot hang the release',
-          isinstance(tb, int) and 0 < tb <= 40, tb)
-    check('the dispatch job posts the dispatch and then waits for that run',
-          '/dispatches' in tall and 'actions/runs/' in tall,
-          ['/dispatches' in b for b in tbodies])
-    check('the wait exits on a run that is not completed, not on a POST that returned 2xx',
-          '!= "completed"' in tall and 'return 1 2>/dev/null || exit 1' in tall)
-    check('the dispatched run is matched by its tag sha, not by recency alone',
-          '.head_sha == $sha' in tall and '--arg sha' in tall)
-    tcode = '\n'.join(ln for b in tbodies for ln in b.splitlines()
-                      if not ln.strip().startswith('#'))
-    check('the dispatch payload is ref + inputs.ref + inputs.version, from one variable',
-          '{ref: $ref, inputs: {ref: $ref, version: $ver}}' in tall, tall.count('inputs:'))
-    # Comment-insensitive on purpose: a comment cannot put an input in a payload, and an
-    # assertion that reads prose as code reds a job for what it says, not what it does.
-    check('a release dispatch never asks for a dry run', 'dry_run' not in tcode)
-    check('the dispatch job writes no expression into a run: body',
-          not [b for b in tbodies if '${{' in b],
-          [s.get('name', '<unnamed>') for s in tsteps if '${{' in str(s.get('run', ''))])
-    check('the dispatch names the workflow file that actually exists',
-          'WORKFLOW_FILE="publish-crates.yml"' in tall)
-    vr = (rel.get('jobs') or {}).get('verify-release') or {}
-    vr_needs = ([vr['needs']] if isinstance(vr.get('needs'), str) else (vr.get('needs') or []))
-    check('verify-release waits for the publish it is about to probe',
-          'trigger-crates-io-publish' in vr_needs, vr_needs)
-    check('verify-release still runs when the dispatch failed, to say which half is short',
-          'always()' in str(vr.get('if', '')), vr.get('if'))
-    check('notify reports the dispatch job result',
-          'needs.trigger-crates-io-publish.result' in rel_raw)
-    check('the dispatch job tells a crates.io miss where to look',
-          'trigger-crates-io-publish' in str(
-              (rel.get('jobs') or {}).get('verify-release', {}).get('steps', [{}])[-1]
-              .get('run', '')))
-
-winputs = ((triggers.get('workflow_dispatch') or {}) if isinstance(triggers, dict) else {})
-winputs = winputs.get('inputs') or {}
-check('publish-crates.yml defaults dry_run to false, which is what release.yml relies on '
-      'by omitting it', (winputs.get('dry_run') or {}).get('default') is False,
-      winputs.get('dry_run'))
-
-# Cross-file schema gate. This is the only assertion in the suite that can see the defect
-# class a step replay cannot: a well-formed step posting a payload the *receiver* rejects.
-# publish-crates.yml declares `ref` as required, so a payload without inputs.ref gets a 422
-# and every release goes red for a reason no replay of either step would show.
-required_inputs = sorted(k for k, v in winputs.items()
-                         if isinstance(v, dict) and v.get('required') is True)
-check('the receiver declares the required inputs the sender has to satisfy (not a vacuous check)',
-      len(required_inputs) >= 2, required_inputs)
-if isinstance(trig, dict):
-    sent = set()
-    match = re.search(r'inputs:\s*\{([^}]*)\}', tall)
-    if match:
-        sent = {k.strip() for k in re.findall(r'([A-Za-z_][A-Za-z0-9_]*)\s*:', match.group(1))}
-    check('the dispatch payload supplies every input publish-crates.yml requires',
-          set(required_inputs) <= sent, (required_inputs, sorted(sent)))
+# ADR-0107 replaced the release-to-crates.io handoff (a workflow_dispatch POST into
+# publish-crates.yml plus a poll of that spawned run) with a job in this file, because
+# crates.io matches the JWT's job_workflow_ref against the trusted-publisher config and
+# those nine configs name release.yml. The assertions below keep the properties the
+# handoff existed for -- the publish is not skipped, its failure is named, and a green
+# release still cannot be claimed on a run that published nothing.
+publish_job = (rel.get('jobs') or {}).get('publish-crates') or {}
+psteps = publish_job.get('steps') or []
+prun = '\n'.join(str(s.get('run', '')) for s in psteps)
+check('the publish job runs on a real release or as the untagged-dispatch sensor',
+      "release-needed == 'true'" in str(publish_job.get('if', ''))
+      and "inputs.tag == ''" in str(publish_job.get('if', '')), publish_job.get('if'))
+check('the tag is public before the publish starts',
+      {'validate', 'create-github-release'} <= set(
+          [publish_job['needs']] if isinstance(publish_job.get('needs'), str)
+          else (publish_job.get('needs') or [])), publish_job.get('needs'))
+check('the publish job posts no dispatch and polls no foreign run',
+      '/dispatches' not in prun and 'actions/runs/' not in prun,
+      [s.get('name') for s in psteps if 'dispatches' in str(s.get('run', ''))])
+check('the publish job writes no expression into a run: body',
+      not [s.get('name', '<unnamed>') for s in psteps if '${{' in str(s.get('run', ''))])
+check('a real release never runs the publisher in --dry-run mode',
+      "DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.tag == '' }}" in rel_raw,
+      'DRY_RUN source')
+vr = (rel.get('jobs') or {}).get('verify-release') or {}
+vr_needs = ([vr['needs']] if isinstance(vr.get('needs'), str) else (vr.get('needs') or []))
+check('verify-release waits for the publish it is about to probe',
+      'publish-crates' in vr_needs, vr_needs)
+check('verify-release still runs when the publish failed, to say which half is short',
+      'always()' in str(vr.get('if', '')), vr.get('if'))
+check('a crates.io miss points at the job that publishes',
+      'publish-crates' in prun or 'publish-crates' in rel_raw.replace('publish-crates:', ''))
 
 for name, ok, detail in checks:
     sys.stdout.write('%s\t%s%s\n' % ('PASS' if ok else 'FAIL', name, detail))
@@ -570,7 +607,7 @@ load_publish_env() {
     python3 - "${PUBLISH_WORKFLOW}" "${TEST_DIR}/publish.env" <<'PY'
 import sys, yaml
 workflow, out = sys.argv[1:3]
-env = yaml.safe_load(open(workflow, encoding='utf-8'))['jobs']['publish'].get('env') or {}
+env = yaml.safe_load(open(workflow, encoding='utf-8'))['jobs']['publish-crates'].get('env') or {}
 lines = []
 for key, value in env.items():
     text = str(value).strip()
@@ -716,7 +753,7 @@ printf '\n== the published set has one source across both workflow files ==\n'
 if ! python3 - "${PUBLISH_WORKFLOW}" "${WORKFLOW}" "${TEST_DIR}" <<'PY'
 import re, sys, yaml
 publish_wf, release_wf, test_dir = sys.argv[1:4]
-pub_env = yaml.safe_load(open(publish_wf, encoding='utf-8'))['jobs']['publish']['env']
+pub_env = yaml.safe_load(open(publish_wf, encoding='utf-8'))['jobs']['publish-crates']['env']
 publish_set = pub_env['CSM_PUBLISH_CRATES'].split()
 own_steps = {pub_env['CSM_ROOT_CRATE'], pub_env['CSM_DUCKDB_CRATE']}
 member_set = [c for c in publish_set if c not in own_steps]
@@ -739,14 +776,14 @@ fi
 PUBLISH_TOTAL="$(wc -l < "${TEST_DIR}/publish_set.txt" | tr -d ' ')"
 PUBLISH_MEMBERS="$(wc -l < "${TEST_DIR}/member_set.txt" | tr -d ' ')"
 PUBLISH_UNIQUE="$(sort -u "${TEST_DIR}/publish_set.txt" | wc -l | tr -d ' ')"
-expect_eq "publish-crates.yml and release.yml publish the same set" \
+expect_eq "the publish job and the verifier cover the same crate set" \
     "$(cat "${TEST_DIR}/publish_set.txt")" "$(cat "${TEST_DIR}/verify_set.txt")"
 expect_eq "the crate set has no duplicates" "${PUBLISH_TOTAL}" "${PUBLISH_UNIQUE}"
 expect_eq "exactly the root crate and csm-duckdb leave the member loop" \
     "$(( PUBLISH_TOTAL - 2 ))" "${PUBLISH_MEMBERS}"
 
 printf '\n== #971: publish-crates no longer re-publishes what is already live ==\n'
-if ! extract_step "${TEST_DIR}/pc.sh" "${PUBLISH_WORKFLOW}" publish "Publish workspace crates" "${FIXTURE_VERSION}"; then
+if ! extract_step "${TEST_DIR}/pc.sh" "${PUBLISH_WORKFLOW}" publish-crates "Publish workspace crates" "${FIXTURE_VERSION}"; then
     printf 'ERROR: could not extract the member publish step from %s\n' "${PUBLISH_WORKFLOW}" >&2
     exit 2
 fi
@@ -827,7 +864,7 @@ if ! structural_checks; then
 fi
 
 printf '\n== ADR-0104: an exchange that returns nothing publishes nothing ==\n'
-if ! extract_step "${TEST_DIR}/guard.sh" "${PUBLISH_WORKFLOW}" publish "Refuse to publish on an empty token" "${FIXTURE_VERSION}"; then
+if ! extract_step "${TEST_DIR}/guard.sh" "${PUBLISH_WORKFLOW}" publish-crates "Refuse to publish on an empty token" "${FIXTURE_VERSION}"; then
     printf 'ERROR: could not extract the empty-token guard from %s\n' "${PUBLISH_WORKFLOW}" >&2
     exit 2
 fi
@@ -852,7 +889,7 @@ printf '\n== ADR-0104: the reconciler turns a partial publish into a red run ==\
 # match, so one missing config publishes seven and 403s two — and the publish loop
 # above reports success for the seven it did. Without this step the migration would
 # re-create the 0.3.9 shape: a green release with a registry that never got the crate.
-if ! extract_step "${TEST_DIR}/recon.sh" "${PUBLISH_WORKFLOW}" publish "Reconcile the sparse index" "${FIXTURE_VERSION}"; then
+if ! extract_step "${TEST_DIR}/recon.sh" "${PUBLISH_WORKFLOW}" publish-crates "Reconcile the sparse index" "${FIXTURE_VERSION}"; then
     printf 'ERROR: could not extract the reconciliation step from %s\n' "${PUBLISH_WORKFLOW}" >&2
     exit 2
 fi
@@ -864,7 +901,7 @@ expect_eq "seven of nine live is a failure, not a warning" "1" "${BODY_RC}"
 expect_eq "two verdicts are credited" "2" "$(count_in_stdout ': Published')"
 expect_eq "the rest are named Missing" "$(( PUBLISH_TOTAL - 2 ))" "$(count_in_stdout ': Missing')"
 expect_has "the aggregate lists the gap" "::error title=Partial publish::"
-expect_has "it says what closes the gap" "re-dispatch this workflow"
+expect_has "it says what closes the gap" "re-dispatch release.yml for tag"
 FIXTURE_INDEX_LIVE=""
 export FIXTURE_INDEX_LIVE
 
@@ -932,121 +969,23 @@ else
     printf '%s\n' "${PROBE_OUT}" >&2
 fi
 
-printf '\n== ADR-0104: a release run dispatches the crates.io publish and waits for it ==\n'
-if ! extract_step "${TEST_DIR}/trig.sh" "${WORKFLOW}" trigger-crates-io-publish \
-    "Dispatch publish-crates.yml" "${FIXTURE_VERSION}"; then
-    printf 'ERROR: could not extract the dispatch step from %s\n' "${WORKFLOW}" >&2
-    exit 2
-fi
-
-# The three Actions API answers the step reads. `run_list.json` deliberately holds a
-# NEWER run on someone else's sha: recency alone would pick 102 and credit this release
-# with a publish it did not cause, so the run id the stub records is the assertion.
-cat > "${TEST_DIR}/last_run.json" <<'EOF'
-{"workflow_runs":[{"id":100}]}
-EOF
-cat > "${TEST_DIR}/run_list.json" <<'EOF'
-{"workflow_runs":[
-  {"id":101,"head_sha":"0000000000000000000000000000000000000000","event":"workflow_dispatch"},
-  {"id":102,"head_sha":"1111111111111111111111111111111111111111","event":"workflow_dispatch"}
-]}
-EOF
-cat > "${TEST_DIR}/run_list_empty.json" <<'EOF'
-{"workflow_runs":[]}
-EOF
-cat > "${TEST_DIR}/run_success.json" <<'EOF'
-{"status":"completed","conclusion":"success"}
-EOF
-cat > "${TEST_DIR}/run_failure.json" <<'EOF'
-{"status":"completed","conclusion":"failure"}
-EOF
-cat > "${TEST_DIR}/run_waiting.json" <<'EOF'
-{"status":"waiting","conclusion":null}
-EOF
-cp "${TEST_DIR}/run_success.json" "${TEST_DIR}/run_state.json"
-
+printf '\n== ADR-0107: the publish job lives where the trusted-publisher configs point ==\n'
+# There is no dispatch to replay any more, so this group replays the property the old
+# handoff existed for: the untagged dispatch must still exercise the crates.io path
+# (that is the only sensor for the config match) while uploading nothing.
 set_registry_state "${TEST_DIR}/index_present.json" yes yes
-run_body "${TEST_DIR}/trig.sh"
-expect_eq "a publish that succeeds greens the release" "0" "${BODY_RC}"
-expect_eq "the dispatch is posted exactly once" "1" "$(stub_tool_calls dispatch)"
-expect_eq "the matching run is polled" "1" "$(stub_tool_calls 'run 101')"
-expect_eq "the newer run on a foreign sha is never polled" "0" "$(stub_tool_calls 'run 102')"
-expect_has "the summary records the outcome" "outcome: \`completed\` / \`success\`"
-expect_has "the run is linked, not just counted" "actions/runs/101"
-PAYLOAD=""
-if [[ -s "${TEST_DIR}/dispatch-payload.json" ]]; then
-    PAYLOAD="$(cat "${TEST_DIR}/dispatch-payload.json")"
-fi
-# The two refs must be the same string: the top-level one selects the workflow revision,
-# inputs.ref selects the tree that gets published, and a release that split them would
-# run one file against another tree. Compared as one joined value so the equality is the
-# assertion rather than something a later reader has to reconstruct.
-if [[ "$(jq -r '"\(.ref) \(.inputs.ref) \(.inputs.version)"' <<< "${PAYLOAD}")" \
-    == "refs/tags/v9.9.9 refs/tags/v9.9.9 9.9.9" ]]; then
-    pass "the payload dispatches this release's tag and version, with both refs equal"
-else
-    fail "the payload does not name this release's tag and version — got [${PAYLOAD}]"
-fi
-if grep -qF 'dry_run' <<< "${PAYLOAD}"; then
-    fail "a release dispatch asked for a dry run"
-else
-    pass "a release dispatch never asks for a dry run"
-fi
+FIXTURE_DRY_RUN=true
+run_body "${TEST_DIR}/pc.sh"
+expect_eq "the dry-run sensor exits 0" "0" "${BODY_RC}"
+expect_eq "it packages every member instead of skipping the published ones" \
+    "${PUBLISH_MEMBERS}" "$(stub_tool_calls cargo)"
+expect_has "and says nothing will be uploaded" "dry-run: packaging only, nothing will be uploaded"
+FIXTURE_DRY_RUN=false
 
-# A first-ever dispatch has no run to read a "last id" from, and `// 0` is what lets the
-# match work anyway. Without this case, the empty-list path is only reasoned about.
-FIXTURE_GH_LAST_RUN_FILE="run_list_empty.json"
-export FIXTURE_GH_LAST_RUN_FILE
-run_body "${TEST_DIR}/trig.sh"
-expect_eq "a workflow with no previous run still dispatches" "0" "${BODY_RC}"
-expect_eq "and its run is found" "1" "$(stub_tool_calls 'run 101')"
-FIXTURE_GH_LAST_RUN_FILE="last_run.json"
-
-# The dispatch was refused. The POST's own exit is the only signal available here, and a
-# step that fell through to the green sentence would report a release that published none.
-FIXTURE_DISPATCH_RC=1
-export FIXTURE_DISPATCH_RC
-run_body "${TEST_DIR}/trig.sh"
-expect_eq "a rejected dispatch reds the job" "1" "${BODY_RC}"
-expect_eq "and no run is waited on" "0" "$(stub_tool_calls 'run 101')"
-FIXTURE_DISPATCH_RC=0
-
-# Without a readable "last run id" there is nothing to tell this release's run apart from
-# an older one, so the step must refuse to post rather than match on noise.
-FIXTURE_GH_NO_LAST_RUN=1
-export FIXTURE_GH_NO_LAST_RUN
-run_body "${TEST_DIR}/trig.sh"
-expect_eq "an unreadable run list blocks the dispatch" "1" "${BODY_RC}"
-expect_eq "and nothing is posted" "0" "$(stub_tool_calls dispatch)"
-expect_has "it says nothing was published" "Nothing was published"
-FIXTURE_GH_NO_LAST_RUN=0
-
-# workflow_dispatch only fires for a file already on the default branch, so "the POST
-# worked and no run appeared" is a specific, recoverable mistake — and the only way this
-# job can learn that publish-crates.yml has not merged yet.
-FIXTURE_GH_RUNS_FILE="run_list_empty.json"
-export FIXTURE_GH_RUNS_FILE
-run_body "${TEST_DIR}/trig.sh"
-expect_eq "a dispatch that spawns no run reds the job" "1" "${BODY_RC}"
-expect_has "it names the missing-run state" "::error title=No crates.io run::"
-expect_has "it names the default-branch cause" "not on the default branch yet"
-expect_eq "and no run is polled" "0" "$(stub_tool_calls 'run 101')"
-FIXTURE_GH_RUNS_FILE="run_list.json"
-
-FIXTURE_GH_RUN_FILE="run_failure.json"
-export FIXTURE_GH_RUN_FILE
-run_body "${TEST_DIR}/trig.sh"
-expect_eq "a failed publish run reds the release" "1" "${BODY_RC}"
-expect_has "it names the run and its conclusion" "finished \`failure\`"
-expect_has "it points at the reconciliation step for the gap" "names every crate missing"
-expect_has "and says verify-release stays red" "verify-release stays red"
-FIXTURE_GH_RUN_FILE="run_waiting.json"
-export FIXTURE_GH_RUN_FILE
-run_body "${TEST_DIR}/trig.sh"
-expect_eq "a run held by an environment expires the wait red" "1" "${BODY_RC}"
-expect_has "and says which state it stopped in" "was still \`waiting\`"
-expect_has "and blames the guard, not the registry" "environment approval"
-FIXTURE_GH_RUN_FILE="run_state.json"
+# The reverse direction: a real release must still skip what is already live, or the
+# sensor relaxation above would have quietly turned every release into nine uploads.
+run_body "${TEST_DIR}/pc.sh"
+expect_eq "a real release still publishes nothing twice" "0" "$(stub_tool_calls cargo)"
 
 printf '\n----\n'
 printf 'verify-release fixture: %s case(s), %s failure(s)\n' "${RUNS}" "${FAILURES}"

@@ -8,6 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Security
+- **crates.io publishing moved back into `release.yml` (ADR-0107)**: the nine
+  trusted-publisher configs name `release.yml`, so the OIDC JWT minted by a job
+  in `.github/workflows/publish-crates.yml` could never match — every publish
+  was answered with `400 ... does not match the workflow filename ...
+  in the JWT. Expected workflow filenames: release.yml` (run 44030925121). The
+  publisher is now a `publish-crates` job in `release.yml` (`environment:
+  crates.io`, `id-token: write`, `queue: max` and `cancel-in-progress: false`,
+  25-minute bound under the 30-minute token), which is legal because ADR-0106
+  replaced the `workflow_run` trigger crates.io refuses with a `v*` tag push.
+  `publish-crates.yml` and `trigger-crates-io-publish` (the dispatch-plus-poll
+  handoff) are deleted; the untagged dispatch now runs the exchange and every
+  `cargo publish --dry-run`, so the configs can be proven without publishing.
+  No crates.io UI edit is needed. See ADR-0107 and `agents-docs/release-safety.md`.
 - **Supply chain (`deny.toml`, #966)**: the critical `GHSA-m665-v7pm-7grj` /
   `CVE-2026-115905` (`zip <= 9.0.4`) was resolved on 2026-11-03 when
   `libduckdb-sys` 1.20000.1 dropped its `zip` build-dependency. The
