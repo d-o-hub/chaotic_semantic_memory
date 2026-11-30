@@ -3149,3 +3149,21 @@ configs now match" was inference from the 400 text, not an observation. The fix 
 `.d.ts`), whose merge sensor is an untagged dispatch of its own head, and the refresh ships
 separately. Both fixtures were re-run here rather than quoted from the body: 103/103 and 29/29.
 Verdict: `plans/PR_ROAST_2026_11_29.md`.
+
+The crates.io question is closed, and it took three dispatches of `release.yml` to prove it. Run
+46389783527 refused in `validate` (`CI on 3a858f78… is queued`) because the CI/Pre-Release-Gate
+preflight had no dry-run exemption — and could never have passed on a branch head, since
+`pre-release-gate.yml` is `workflow_run`-triggered on `main` only. Run 46393422167 answered the real
+question (**`Retrieved token successfully` from `crates.io/api/v1/trusted_publishing/tokens`**, so the
+nine configs accept `release.yml`) and then died on `warnings are denied by build.warnings`, because
+`setup-rust-toolchain` v2 exports `CARGO_BUILD_WARNINGS=deny` and the ported workflow never carried
+`ci.yml:457`'s override. Run 46405821816 was green end to end: `validate`, all five CLI matrix builds
+(including the cross-compiled aarch64 one that had been failing its own smoke test with `Exec format
+error`), `build-wasm`, `publish-crates` with nine `cargo publish --dry-run` runs, `notify`. Both
+crates.io flags in `plans/GOAP_STATE.md` therefore flipped to true with that run id as the evidence,
+and #1070 keeps exactly one owner item: revoking the legacy API token.
+
+The session drained the queue: #1093 (`87c0921a`), #1094 (`779ea6f8`), #1098 (`b3052892`), #1099
+(`9d653052`), #1100 (`9d7fd2c0`), #1095 (`eb62c4d0`) merged; #1096 and #1097 closed as zero-delta
+because #1094's refresh already resolved every version they asked for (`#1096` rebases onto `779ea6f8`
+with an empty diff). Verdicts: `plans/PR_ROAST_2026_11_30.md`. Zero PRs open; `main` `9d7fd2c0`.
