@@ -385,6 +385,27 @@ mutant_env = yaml.safe_load(rel_raw)
 (mutant_env.get('env') or {}).pop('CARGO_BUILD_WARNINGS', None)
 check('self-control: that same workflow without the override fails the predicate',
       not warnings_allowed(mutant_env))
+
+
+# The matrix cross-compiles linux/arm64 on an x86_64 runner, so executing that artifact
+# is an Exec format error, not a smoke test: run 46400465707 failed that way (exit 126)
+# after the build itself had succeeded. Native entries must still execute the binary;
+# the cross entry must assert its architecture instead of running it.
+def cross_compile_guarded(doc):
+    msteps = (((doc.get('jobs') or {}).get('build-cli-matrix') or {}).get('steps') or [])
+    executing = [s for s in msteps if str(s.get('run', '')).lstrip().startswith('./target/')]
+    guarded = all("matrix.arch != 'arm64'" in str(s.get('if', '')) for s in executing)
+    asserting = [s for s in msteps if 'readelf' in str(s.get('run', ''))]
+    return bool(executing) and guarded and bool(asserting)
+
+
+check('the cross-compiled arm64 artifact is never executed on the x86_64 runner',
+      cross_compile_guarded(rel))
+mutant_matrix = yaml.safe_load(rel_raw)
+for step in ((mutant_matrix.get('jobs') or {}).get('build-cli-matrix') or {}).get('steps') or []:
+    step.pop('if', None)
+check('self-control: the same matrix jobs with their guards removed fail the predicate',
+      not cross_compile_guarded(mutant_matrix))
 check('release.yml no longer reads the identity variable the dead probe used',
       'vars.CRATES_IO_EXPECTED_LOGIN' not in rel_raw)
 

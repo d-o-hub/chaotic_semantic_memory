@@ -339,9 +339,27 @@ jobs:
       run: cargo build --release --locked -p chaotic_semantic_memory --target ${{ matrix.target }}
 
     - name: Smoke-test the binary
+      # The arm64 Linux artifact is cross-compiled on an x86_64 runner (see the linker
+      # step above), so executing it here is an Exec format error rather than a smoke
+      # test: run 46400465707 failed exactly this way -- exit 126, "cannot execute binary
+      # file" -- after that build had already succeeded. Native targets still run
+      # `csm version`; the cross-compiled entry asserts the artifact's machine type below,
+      # so a truncated or wrong-architecture binary still fails the job.
+      if: matrix.platform != 'linux' || matrix.arch != 'arm64'
       shell: bash
       run: |
         ./target/${{ matrix.target }}/release/csm${{ matrix.platform == 'win32' && '.exe' || '' }} version
+
+    - name: Assert the cross-compiled artifact is aarch64
+      if: matrix.platform == 'linux' && matrix.arch == 'arm64'
+      shell: bash
+      run: |
+        BIN=./target/${{ matrix.target }}/release/csm
+        file "$BIN"
+        readelf -h "$BIN" | grep -q 'Machine:[[:space:]]*AArch64' || {
+          echo "FAIL: ${BIN} is not an AArch64 ELF binary" >&2
+          exit 1
+        }
 
     - name: Prepare binary artifact
       shell: bash
