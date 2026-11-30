@@ -17,6 +17,12 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 wasm-bindgen = "0.2.100"
 js-sys = "0.3.77"
+# Not referenced from Rust on purpose: this line exists for its `console` feature, which
+# `console_error_panic_hook` (the default feature) writes its panic text through. Cargo's
+# `unused_dependencies` lint reports it because no `web_sys::` path appears in the source;
+# deleting it would silently drop panic messages in the browser. Silencing the lint is not
+# an option at this toolchain (manifest lints), so `release.yml` allows the warning class
+# instead, with the reason recorded there.
 web-sys = { version = "0.3.77", features = ["console"] }
 console_error_panic_hook = { version = "0.1", optional = true }
 getrandom = { version = "0.4.2", features = ["wasm_js"] }

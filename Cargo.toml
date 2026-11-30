@@ -148,8 +148,6 @@ csm-embedding = { path = "crates/csm-embedding", version = "0.3.9", default-feat
 csm-memory = { path = "crates/csm-memory", version = "0.3.9", default-features = false }
 csm-retrieval = { path = "crates/csm-retrieval", version = "0.3.9", default-features = false }
 csm-traits = { path = "crates/csm-traits", version = "0.3.9", default-features = false }
-
-tempfile = { workspace = true }
 # Serialization
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -246,6 +244,11 @@ reqwest = { version = "0.12", features = ["json"] }
 assert_cmd = "2.0.16"
 predicates = "3.1.3"
 mockito = "1.5.0"
+# Test-only: the unit tests under `#[cfg(test)]` and every file in `tests/` use it.
+# Declared in `[dependencies]` instead, it is an unused dependency for the lib target,
+# which cargo's manifest lint reports and `build.warnings = deny` turns fatal (run
+# 46393422167, where `cargo publish --dry-run` failed to verify the root tarball).
+tempfile = { workspace = true }
 
 [[bench]]
 name = "benchmark"

@@ -38,7 +38,6 @@
 - serde_json
 - sha2
 - subtle (2.6)
-- tempfile
 - thiserror
 - tracing
 - tracing-opentelemetry (0.33)
