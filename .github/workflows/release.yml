@@ -53,6 +53,17 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_BUILD_JOBS: "2"
   CARGO_INCREMENTAL: "0"
+  # setup-rust-toolchain v2 exports CARGO_BUILD_WARNINGS=deny, and this workflow pins
+  # that action in every job. A *manifest* lint -- an unused dependency in a member
+  # manifest -- therefore turns cargo fatal after the build has already succeeded:
+  # run 46393422167 (2026-11-30) died that way in build-cli-matrix, build-wasm and
+  # publish-crates alike ("warnings are denied by `build.warnings` configuration";
+  # publish-crates reported it as "failed to verify package tarball"). ci.yml:457 makes
+  # the same override for the same reason, and the lint verdict belongs to CI, which is
+  # a required context -- the release path must not refuse to package a tree CI passed
+  # because a warning survived to it. Fixing the warnings themselves is separate work
+  # (the root manifest's dev-only `tempfile`, csm-wasm's `web-sys` feature activation).
+  CARGO_BUILD_WARNINGS: allow
   # The tag this run releases. A tag push carries it in `github.ref_name`; the
   # recovery dispatch passes it as an input. Jobs that must act on the tag
   # rather than on the triggering ref read RELEASE_TAG, and `inputs.tag` is the

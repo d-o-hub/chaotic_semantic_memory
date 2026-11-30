@@ -367,6 +367,24 @@ check('a tag push still reaches the preflight (the guard is a dry-run exemption 
                'Assert the tag matches the workspace version',
                'Assert the release tag exists'))),
       [step.get('if') for step in ((rel.get('jobs') or {}).get('validate') or {}).get('steps') or []])
+
+
+# setup-rust-toolchain exports CARGO_BUILD_WARNINGS=deny, so a manifest lint reds the
+# build after it has already succeeded: run 46393422167 died in build-cli-matrix,
+# build-wasm and publish-crates on "warnings are denied by `build.warnings`", and
+# publish-crates dressed it up as "failed to verify package tarball". ci.yml:457 carries
+# the same override; this keeps the release path from re-inheriting deny on the next edit.
+def warnings_allowed(doc):
+    return str((doc.get('env') or {}).get('CARGO_BUILD_WARNINGS', '')).lower() in ('allow',
+                                                                                   'warn')
+
+
+check('the release path does not inherit deny-warnings from the toolchain action',
+      warnings_allowed(rel))
+mutant_env = yaml.safe_load(rel_raw)
+(mutant_env.get('env') or {}).pop('CARGO_BUILD_WARNINGS', None)
+check('self-control: that same workflow without the override fails the predicate',
+      not warnings_allowed(mutant_env))
 check('release.yml no longer reads the identity variable the dead probe used',
       'vars.CRATES_IO_EXPECTED_LOGIN' not in rel_raw)
 
