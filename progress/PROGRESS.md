@@ -3121,3 +3121,16 @@ dispatch before #1089 lands" was not satisfiable in this session, because the on
 repository's history (2026-11-17) failed in 22s and the fix is crates.io trusted-publisher UI configuration
 the owner has to enter. That trade — landing the trigger rewrite before the observation that is supposed to
 justify it — is the thing to remember if the first release under the new trigger misbehaves.
+
+The crates.io failure was never the credential. Every attempt died at the exchange with `400 ... does not
+match the workflow filename publish-crates.yml in the JWT. Expected workflow filenames: release.yml` (x9):
+the nine configs name `release.yml`, and the publisher lived in another file. That split was ADR-0104's
+answer to a real constraint — crates.io refuses OIDC tokens minted from `workflow_run`, which was then
+`release.yml`'s trigger — and ADR-0106 had already removed the constraint by moving the trigger to a `v*`
+tag push. So ADR-0107 moves the publisher back: a `publish-crates` job in `release.yml` (`environment:
+crates.io`, `id-token: write`, `queue: max`, `cancel-in-progress: false`, 25-minute bound under the
+30-minute token), the dispatch-plus-poll job and `publish-crates.yml` deleted, `notify` reading
+`needs.publish-crates.result`, and an untagged dispatch running the exchange with `--dry-run` so the configs
+can be proven without spending a version. Nine crates.io UI edits were the alternative, in a console with no
+API; this needs none. Fixtures rewritten for the inverted contract: `test-verify-release-step.sh` 103/103
+(including both directions of the dry-run relaxation), `test-release-verdict.sh` 29/29.

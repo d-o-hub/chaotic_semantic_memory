@@ -75,26 +75,26 @@ echo "Test 5: a complete release is published"
 run_verdict VERSION=0.3.9 EVENT_NAME=push VALIDATE_RESULT=success RELEASE_NEEDED=true \
   BUILD_CLI_RESULT=success BUILD_WASM_RESULT=success \
   NPM_WASM_RESULT=success NPM_CLI_RESULT=success RELEASE_RESULT=success \
-  CRATES_TRIGGER_RESULT=success VERIFY_RESULT=success WINDOWS_NPM_RESULT=success
+  CRATES_RESULT=success VERIFY_RESULT=success WINDOWS_NPM_RESULT=success
 expect "published" 0 "Verdict: published"
 expect "artifact counts" 0 "9 crates, 2 npm packages, and 7 release assets"
 expect_not "published is not an error" "::error"
 
-echo "Test 6: an unproven crates.io is caught by the verifier even when the trigger passed"
-# trigger-crates-io-publish dispatches publish-crates.yml and waits, so a crates gap can
-# arrive two ways: the sibling job went red (Test 14) or the spawned run said success and
-# the index disagrees. Both must refuse the published verdict, and the second is why
-# verify-release still probes nine rows instead of trusting the sibling's exit code.
-# Asserting the old job name is absent is what keeps a resurrected `publish-crates` row
-# from passing as evidence.
+echo "Test 6: an unproven crates.io is caught by the verifier even when publish-crates passed"
+# publish-crates publishes from this same workflow file (ADR-0107), and a crates gap can
+# still arrive two ways: the job goes red (Test 14) or it reports success while a scoped
+# token left one crate out. Both must refuse the published verdict, and the second is why
+# verify-release probes nine rows instead of trusting the sibling's exit code. The row is
+# asserted to be present *and* to name the job, so a rename cannot silently drop crates
+# from the verdict.
 run_verdict VERSION=0.3.9 EVENT_NAME=workflow_run VALIDATE_RESULT=success RELEASE_NEEDED=true \
   BUILD_CLI_RESULT=success BUILD_WASM_RESULT=success \
   NPM_WASM_RESULT=success NPM_CLI_RESULT=success RELEASE_RESULT=success \
-  CRATES_TRIGGER_RESULT=success VERIFY_RESULT=failure
+  CRATES_RESULT=success VERIFY_RESULT=failure
 expect "partial" 0 "Verdict: partial"
 expect "the verifier owns the gap" 0 "the release is unverified"
 expect "error annotation" 0 "::error title=Release::partial"
-expect_not "no publish-crates job row remains" "publish-crates:"
+expect_not "the retired dispatch job never appears" "trigger-crates-io-publish"
 
 echo "Test 7: a verifier that never ran is unverified, not published"
 # Distinct from Test 10 by branch, not by wording: `failure` means someone checked and
@@ -104,7 +104,7 @@ echo "Test 7: a verifier that never ran is unverified, not published"
 run_verdict VERSION=0.3.9 EVENT_NAME=workflow_run VALIDATE_RESULT=success RELEASE_NEEDED=true \
   BUILD_CLI_RESULT=success BUILD_WASM_RESULT=success \
   NPM_WASM_RESULT=success NPM_CLI_RESULT=success RELEASE_RESULT=success \
-  CRATES_TRIGGER_RESULT=success VERIFY_RESULT=skipped
+  CRATES_RESULT=success VERIFY_RESULT=skipped
 expect "unverified" 0 "the release is unverified"
 expect_not "a skipped verifier never says published" "Verdict: published"
 
@@ -112,34 +112,34 @@ echo "Test 8: a skipped publish job is incomplete"
 run_verdict VERSION=0.3.9 EVENT_NAME=workflow_run VALIDATE_RESULT=success RELEASE_NEEDED=true \
   BUILD_CLI_RESULT=success BUILD_WASM_RESULT=success \
   NPM_WASM_RESULT=success NPM_CLI_RESULT=skipped RELEASE_RESULT=success \
-  CRATES_TRIGGER_RESULT=success VERIFY_RESULT=success
+  CRATES_RESULT=success VERIFY_RESULT=success
 expect "skipped job named" 0 "skipped: publish-npm-cli"
 
 echo "Test 9: a cancelled build is partial"
 run_verdict VERSION=0.3.9 EVENT_NAME=workflow_run VALIDATE_RESULT=success RELEASE_NEEDED=true \
   BUILD_CLI_RESULT=cancelled BUILD_WASM_RESULT=success \
   NPM_WASM_RESULT=skipped NPM_CLI_RESULT=skipped RELEASE_RESULT=skipped \
-  CRATES_TRIGGER_RESULT=success VERIFY_RESULT=skipped
+  CRATES_RESULT=success VERIFY_RESULT=skipped
 expect "cancelled build named" 0 "build-cli-matrix (cancelled)"
 
-echo "Test 10: the crates.io dispatch job failing is named, not folded into a verify miss"
+echo "Test 10: a failing publish-crates is named, not folded into a verify miss"
 # The trigger job is the only place a release learns the spawned publish run went wrong,
 # so the verdict must say which job to open. If it only showed up as "unverified", the
 # reader would chase the npm/asset probes that all passed.
 run_verdict VERSION=0.3.9 EVENT_NAME=workflow_run VALIDATE_RESULT=success RELEASE_NEEDED=true \
   BUILD_CLI_RESULT=success BUILD_WASM_RESULT=success \
   NPM_WASM_RESULT=success NPM_CLI_RESULT=success RELEASE_RESULT=success \
-  CRATES_TRIGGER_RESULT=failure VERIFY_RESULT=failure
-expect "trigger failure named" 0 "trigger-crates-io-publish (failure)"
+  CRATES_RESULT=failure VERIFY_RESULT=failure
+expect "trigger failure named" 0 "publish-crates (failure)"
 expect "still partial" 0 "Verdict: partial"
 expect_not "a red trigger never reads as published" "Verdict: published"
 
-echo "Test 11: a crates.io dispatch that never ran is incomplete"
+echo "Test 11: a publish-crates that never ran is incomplete"
 run_verdict VERSION=0.3.9 EVENT_NAME=workflow_run VALIDATE_RESULT=success RELEASE_NEEDED=true \
   BUILD_CLI_RESULT=success BUILD_WASM_RESULT=success \
   NPM_WASM_RESULT=success NPM_CLI_RESULT=success RELEASE_RESULT=success \
-  CRATES_TRIGGER_RESULT=skipped VERIFY_RESULT=success
-expect "skipped trigger named" 0 "skipped: trigger-crates-io-publish"
+  CRATES_RESULT=skipped VERIFY_RESULT=success
+expect "skipped trigger named" 0 "skipped: publish-crates"
 expect_not "an undispatched publish never reads as published" "Verdict: published"
 
 echo "Test 12: an untagged dispatch is a dry run, not nothing-to-do"
@@ -148,7 +148,7 @@ echo "Test 12: an untagged dispatch is a dry run, not nothing-to-do"
 run_verdict VERSION=0.3.9 EVENT_NAME=workflow_dispatch DRY_RUN=true VALIDATE_RESULT=success \
   RELEASE_NEEDED=false BUILD_CLI_RESULT=success BUILD_WASM_RESULT=success \
   NPM_WASM_RESULT=skipped NPM_CLI_RESULT=skipped RELEASE_RESULT=skipped \
-  CRATES_TRIGGER_RESULT=skipped VERIFY_RESULT=skipped WINDOWS_NPM_RESULT=skipped
+  CRATES_RESULT=skipped VERIFY_RESULT=skipped WINDOWS_NPM_RESULT=skipped
 expect "dry-run verdict" 0 "Verdict: dry-run"
 expect "dry-run explains itself" 0 "without publishing"
 
@@ -156,7 +156,7 @@ echo "Test 13: the Windows npm wrapper failing is a named partial"
 run_verdict VERSION=0.3.9 EVENT_NAME=push VALIDATE_RESULT=success RELEASE_NEEDED=true \
   BUILD_CLI_RESULT=success BUILD_WASM_RESULT=success \
   NPM_WASM_RESULT=success NPM_CLI_RESULT=success RELEASE_RESULT=success \
-  CRATES_TRIGGER_RESULT=success VERIFY_RESULT=success WINDOWS_NPM_RESULT=failure
+  CRATES_RESULT=success VERIFY_RESULT=success WINDOWS_NPM_RESULT=failure
 expect "windows wrapper failure named" 0 "verify-windows-npm (failure)"
 expect "still partial" 0 "Verdict: partial"
 expect_not "a red windows wrapper never reads as published" "Verdict: published"

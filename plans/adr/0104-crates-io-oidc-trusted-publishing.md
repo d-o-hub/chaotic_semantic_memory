@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted — superseded in part by [ADR-0107](0107-crates-io-publish-inside-release-yml.md) (2026-11-29), which moves the publish job back into `release.yml`. The OIDC mechanism, the environment, the job bound, the concurrency rules and the reconciliation step below are retained unchanged; the *placement* — a separate `workflow_dispatch`-triggered file — is retired, because the nine crates.io configs name `release.yml` and the `workflow_run` trigger that forced the split is gone (ADR-0106).
 
 ## Context
 

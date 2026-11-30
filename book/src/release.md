@@ -77,16 +77,17 @@ the SHA of a later workflow run:
 1. **validate** — Extract version from Cargo.toml, verify CI + gate for the target SHA, ensure the tag exists, validate package assembly
 2. **build-artifacts** — Build release binary + WASM, create tarballs
 3. **create-github-release** — Upload artifacts, extract changelog notes
-4. **trigger-crates-io-publish** — Dispatch `publish-crates.yml` for the tag just created and wait for its verdict
+4. **publish-crates** — Exchange a GitHub OIDC token for a short-lived crates.io token and publish the nine crates in dependency order
 5. **verify-release** — Probe all nine crates.io index paths, both npm packages and every expected release asset
 6. **notify** — Report the release verdict with per-job status
 
-`release.yml` holds **no crates.io credential and no `cargo publish`**. crates.io refuses
-OIDC tokens minted from the `workflow_run` event that triggers this workflow, so the
-publishing itself lives in `publish-crates.yml` (below) and this file only causes that
-workflow to run and reads its outcome. `verify-release` still probes the nine index paths
-independently, so a release whose publish failed, timed out, or never started stays red
-even if the dispatch job were to be removed again.
+`release.yml` holds **no crates.io credential**: the token is minted per run by
+`rust-lang/crates-io-auth-action` and expires with it. The publish job lives in this file
+because the nine crates.io trusted-publisher configs name `release.yml`, and crates.io
+matches the JWT's workflow filename against that config (ADR-0107) — the separate
+`publish-crates.yml` that ADR-0104 introduced existed only because this workflow used to be
+`workflow_run`-triggered, an event crates.io refuses. `verify-release` still probes the nine
+index paths independently, so a release whose publish failed or never ran stays red.
 
 ### npm distribution
 
@@ -96,35 +97,32 @@ workflow; there is no separate `npm-publish.yml` workflow:
 - Publishes `@d-o-hub/chaotic_semantic_memory` to npm
 - Includes npm provenance (`--provenance`)
 
-### crates.io (`publish-crates.yml`)
+### crates.io (`publish-crates`, a job in `release.yml`)
 
-`workflow_dispatch` only — inputs `ref` (e.g. `refs/tags/v0.3.9`), `version`, `dry_run`.
-It mints a short-lived token through crates.io OIDC Trusted Publishing
-(`rust-lang/crates-io-auth-action`, no repository secret), confirms every crate in the
-workspace declares the dispatched version, publishes the seven members, then
-`chaotic_semantic_memory`, then `csm-duckdb`, and finally re-probes the sparse index for
-all nine and reds the run on any gap. Publishing is idempotent: a crate already in the
-index at that version is skipped, so re-dispatching finishes a partial run.
+The job runs inside the `crates.io` environment and mints a short-lived token through
+crates.io OIDC Trusted Publishing (`rust-lang/crates-io-auth-action`, no repository
+secret). It confirms every crate in the workspace declares the releasing version,
+publishes the seven members, then `chaotic_semantic_memory`, then `csm-duckdb`, and
+finally re-probes the sparse index for all nine and reds the run on any gap. Publishing is
+idempotent: a crate already in the index at that version is skipped, so re-dispatching
+finishes a partial run.
 
-A release run dispatches it automatically (`trigger-crates-io-publish`), which posts the
-dispatch, finds the run it caused by the release commit's SHA, and waits for that run's
-verdict — 38 minutes of waiting at most (3 to find the run, 35 for it to finish) inside
-a 40-minute job. That job is red if the run never appears (the usual cause is
-`publish-crates.yml` not being on the default branch yet, since `workflow_dispatch` only
-fires for files that have merged), if it finishes anything but `success`, or if an
-environment approval holds it past the bound.
+It lives in this file because the nine crates.io trusted-publisher configs name
+`release.yml`, and crates.io matches the JWT's workflow filename against that config — a
+job in another file is answered with `400 ... Expected workflow filenames: release.yml`.
+See ADR-0107 for the move and ADR-0104 for the OIDC mechanism, the 30-minute token
+lifetime the 25-minute job bound sits under, and the environment choice.
 
-The same workflow, dispatched by hand, is the recovery path:
+Two ways in, and the difference matters:
 
 ```bash
-gh workflow run publish-crates.yml -f ref=refs/tags/v0.3.9 -f version=0.3.9 -f dry_run=true
+gh workflow run release.yml -f tag=v0.3.9   # recovery: publishes for real, idempotently
+gh workflow run release.yml                 # dry run: exchange + packaging, nothing uploaded
 ```
 
-`--dry-run` packs without uploading and therefore never performs the OIDC exchange: it
-proves packaging and version agreement, **not** that the trusted-publisher configs exist.
-Omitting it publishes for real — which is why a release run omits it, and why the dry run
-above is spelled out for a human. See ADR-0104 and `agents-docs/release-safety.md` for the
-nine configs a release needs.
+The untagged dispatch is the sensor: it performs the OIDC exchange (the only thing that can
+prove the configs match) and runs `cargo publish --dry-run` for every crate, uploading
+nothing. A real release omits the dry-run flag.
 
 ### GitHub Pages (`pages.yml`)
 
@@ -157,13 +155,13 @@ cargo yank --version 0.2.0 chaotic_semantic_memory
 
 ## Security
 
-- **No long-lived API tokens** — crates.io publishes over OIDC Trusted Publishing from
-  `publish-crates.yml`; no workflow reads a `CARGO_REGISTRY_TOKEN` secret (ADR-0104)
+- **No long-lived API tokens** — crates.io publishes over OIDC Trusted Publishing from the
+  `publish-crates` job in `release.yml`; no workflow reads a `CARGO_REGISTRY_TOKEN` secret
+  (ADR-0104, ADR-0107)
 - **Concurrency control** — Release and publish workflows use `cancel-in-progress: false`
-- **Minimal permissions** — `release.yml` needs `contents: write`; its crates.io dispatch job
-  needs `contents: read` + `actions: write` and mints no token of its own;
-  `publish-crates.yml` needs only `contents: read` + `id-token: write`, under a
-  repository-wide `permissions: {}`
+- **Minimal permissions** — `release.yml` declares `contents: read` at the top level, each
+  publishing job widens it only where it must, and `publish-crates` asks for exactly
+  `contents: read` + `id-token: write`
 - **Branch protection** — `main` branch requires PR with passing CI
 - **Provenance** — npm packages include build provenance attestation
 - **Audit** — `cargo audit` runs as part of validation (when installed)
