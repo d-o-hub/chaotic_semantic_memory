@@ -57,6 +57,14 @@ The crates.io publish is a job in `release.yml`, named `publish-crates`:
   spawned run) are deleted. Nothing dispatches a publish any more, so nothing has to wait 38
   minutes for one. `verify-release` still needs the job and still probes all nine rows itself.
 - The `notify` verdict reads `needs.publish-crates.result` instead of the retired dispatch result.
+- `validate`'s "CI and Pre-Release Gate are green for target commit" preflight is skipped for that
+  dry run (`if: github.event_name == 'push' || inputs.tag != ''`), like the tag assertions beside it.
+  It has to be: Pre-Release Gate is `workflow_run`-triggered on `main` only, so a branch head has no
+  gate run to find, and the sensor this ADR calls the proof would be reachable only *after* the merge
+  it is supposed to justify. The first attempt at the sensor (run 46389783527, 2026-11-30) is the
+  observation: an untagged dispatch on a PR head was refused at that step. A dry run uploads nothing,
+  so the preflight protects nothing on that path; tag pushes and tagged recovery dispatches are
+  unchanged, and the fixture asserts all three directions.
 
 ## Consequences
 

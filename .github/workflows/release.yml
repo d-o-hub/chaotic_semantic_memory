@@ -158,7 +158,17 @@ jobs:
         echo "FAIL: registry publication requires an explicit version tag; run a tagged release or tagged recovery dispatch" >&2
         exit 1
 
+    # An untagged dispatch publishes nothing, so the gate that refuses a release from
+    # an unproven commit has nothing to protect here -- and it is a gate such a run
+    # could never satisfy anyway: Pre-Release Gate is `workflow_run`-triggered on `main`
+    # only (pre-release-gate.yml), so against a branch head the lookup returns `missing`
+    # and the token-exchange sensor ADR-0107 advertises would be unreachable from any
+    # PR, leaving the configs unproven until after a merge. Run 46389783527 is the
+    # observation: an untagged dispatch on a PR head was refused at this step with
+    # "CI on 3a858f78... is queued/, expected completed/success". Tag pushes and tagged
+    # recovery dispatches still reach it, unchanged.
     - name: Verify CI and Pre-Release Gate are green for target commit
+      if: github.event_name == 'push' || inputs.tag != ''
       run: |
         SHA="${{ steps.target_sha.outputs.sha }}"
         echo "Checking gates for target SHA ${SHA}..."

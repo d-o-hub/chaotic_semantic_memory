@@ -338,6 +338,35 @@ check('notify reads the publish job result instead of the retired dispatch resul
 check('the retired dispatch workflow is gone',
       not os.path.exists(os.path.join(os.path.dirname(os.path.abspath(release_path)),
                                       'publish-crates.yml')))
+
+# The dry-run contract ADR-0107 sells: an untagged dispatch runs the token exchange and
+# uploads nothing, so it must not be stopped by a preflight only a real release needs --
+# and could not pass one anyway, because Pre-Release Gate is workflow_run-triggered on
+# `main` alone (pre-release-gate.yml), which leaves a branch head with no gate run at all.
+# Run 46389783527 is the observation: an untagged dispatch on a PR head was refused at
+# that step with "CI ... is queued/, expected completed/success".
+def preflight_guarded(doc):
+    vsteps = ((doc.get('jobs') or {}).get('validate') or {}).get('steps') or []
+    hits = [s for s in vsteps
+            if str(s.get('name', '')).startswith('Verify CI and Pre-Release Gate are green')]
+    return len(hits) == 1 and 'inputs.tag != ' in str(hits[0].get('if', ''))
+
+check('the dry run skips the CI + Pre-Release Gate preflight (no branch head can satisfy it)',
+      preflight_guarded(rel))
+mutant = yaml.safe_load(rel_raw)
+for step in ((mutant.get('jobs') or {}).get('validate') or {}).get('steps') or []:
+    if str(step.get('name', '')).startswith('Verify CI and Pre-Release Gate are green'):
+        step.pop('if', None)
+check('self-control: that same preflight with its guard removed fails the predicate',
+      not preflight_guarded(mutant))
+check('a tag push still reaches the preflight (the guard is a dry-run exemption only)',
+      all(step.get('if') == "github.event_name == 'push' || inputs.tag != ''"
+          for step in ((rel.get('jobs') or {}).get('validate') or {}).get('steps') or []
+          if str(step.get('name', '')).startswith(
+              ('Verify CI and Pre-Release Gate are green',
+               'Assert the tag matches the workspace version',
+               'Assert the release tag exists'))),
+      [step.get('if') for step in ((rel.get('jobs') or {}).get('validate') or {}).get('steps') or []])
 check('release.yml no longer reads the identity variable the dead probe used',
       'vars.CRATES_IO_EXPECTED_LOGIN' not in rel_raw)
 
