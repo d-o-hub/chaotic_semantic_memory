@@ -1473,3 +1473,15 @@ against what your code sends before deciding who has to act. The split itself wa
 (ADR-0104 moved the job because `workflow_run` tokens are refused); what went stale was the *reason*, and
 the fix was to notice the reason had expired in ADR-0106 and move the job back — one file, versus nine UI
 edits in a console with no API. Privilege-shaped blockers deserve a second look after any trigger change.
+
+## 2026-11-29 — a green CI cannot see a lockfile, and a commit message can be wrong about `main`
+
+Two commits, one green head, and the unreliable part was not the code. `Cargo.lock` grew 1204 lines
+(196 version bumps, 13 added packages) with no manifest change, and the next commit explained the
+resulting `.d.ts` churn as pre-existing on `main` — while `main` pinned the older `wasm-bindgen` and
+its `wasm` job was green two hours before that claim was written. Test a "pre-existing" claim against
+the baseline *ref*, not the diff: `git show origin/main:Cargo.lock | grep -A2 'name = "wasm-bindgen"'`
+plus the baseline run's job list settles it in one command, and both were green. When the churn is not
+needed by the fix, re-create rather than rebase: the new branch keeps `main`'s dependency set exactly
+and the refresh becomes its own decidable PR. A wrong rationale is a defect even when every required
+context passes, because the next reader inherits the explanation, not the CI log.

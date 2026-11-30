@@ -3134,3 +3134,18 @@ crates.io`, `id-token: write`, `queue: max`, `cancel-in-progress: false`, 25-min
 can be proven without spending a version. Nine crates.io UI edits were the alternative, in a console with no
 API; this needs none. Fixtures rewritten for the inverted contract: `test-verify-release-step.sh` 103/103
 (including both directions of the dry-run relaxation), `test-release-verdict.sh` 29/29.
+
+#1092 (`fix(release): publish crates.io from release.yml, where the configs point`, head `5446c977`)
+was roasted before merge and **closed as superseded, not merged**. Its CI was genuinely green (42
+contexts `pass`, 2 intentional `skipping`, `CLEAN`), which is exactly what green cannot cover here:
+`Cargo.lock` carried a 1204-line refresh — 196 changed `version =` lines, 13 added packages, zero
+`Cargo.toml` changes — that neither the body nor the commit mentioned; the follow-up `fix(wasm)`
+commit justified the regenerated `.d.ts` as "not this branch's doing … the same verdict reproduces on
+`main` plus docs", while `main` pins `wasm-bindgen` 0.2.126 and its `wasm` job was green on
+`4b9c794d` (run 46265586212, 13:05Z) two hours before that message was written — the staleness came
+in with the branch's own bump; and no `release.yml` run existed on any ref, so ADR-0107's "the
+configs now match" was inference from the 400 text, not an observation. The fix is re-created on
+`fix/release-publish-crates-job-in-release-yml` off `4b9c794d` (21 files, no `Cargo.lock`, no
+`.d.ts`), whose merge sensor is an untagged dispatch of its own head, and the refresh ships
+separately. Both fixtures were re-run here rather than quoted from the body: 103/103 and 29/29.
+Verdict: `plans/PR_ROAST_2026_11_29.md`.
