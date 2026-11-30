@@ -79,7 +79,7 @@ export class WasmFramework {
     /**
      * Inject a concept
      */
-    inject_concept(id: string, vector: Uint8Array): Promise<void>;
+    inject_concept(id: string, vector: Uint8Array | number[]): Promise<void>;
     /**
      * Inject multiple concepts in batch
      */
@@ -111,13 +111,13 @@ export class WasmFramework {
      */
     on_event(callback: Function): void;
     /**
-     * Query for similar concepts
-     */
-    probe(vector: Uint8Array, top_k: number): Promise<Array<any>>;
-    /**
      * Probe text using HDC semantic retrieval only.
      */
     probeTextSemantic(query: string, top_k: number): Promise<Array<any>>;
+    /**
+     * Query for similar concepts
+     */
+    probe(vector: Uint8Array | number[], top_k: number): Promise<Array<any>>;
     /**
      * Probe for similar concepts with multiple queries in batch
      */
@@ -125,7 +125,7 @@ export class WasmFramework {
     /**
      * Probe for similar concepts with metadata filtering.
      */
-    probe_filtered(vector: Uint8Array, top_k: number, filter_json: string): Promise<Array<any>>;
+    probe_filtered(vector: Uint8Array | number[], top_k: number, filter_json: string): Promise<Array<any>>;
     /**
      * Probe for similar concepts using hybrid text retrieval.
      */
@@ -137,7 +137,7 @@ export class WasmFramework {
     /**
      * GraphRAG retrieval: similarity + graph traversal hybrid using vector query.
      */
-    probe_with_graph(vector: Uint8Array, anchor_top_k: number, max_hops: number, min_assoc_strength: number, similarity_weight: number, graph_weight: number, final_top_k: number): Promise<Array<any>>;
+    probe_with_graph(vector: Uint8Array | number[], anchor_top_k: number, max_hops: number, min_assoc_strength: number, similarity_weight: number, graph_weight: number, final_top_k: number): Promise<Array<any>>;
     /**
      * Process a temporal sequence and return the resulting hypervector bytes.
      */
@@ -168,7 +168,7 @@ export class WasmFramework {
     /**
      * Update a concept's vector
      */
-    update_concept(id: string, vector: Uint8Array): Promise<void>;
+    update_concept(id: string, vector: Uint8Array | number[]): Promise<void>;
     /**
      * Update a concept's metadata from a JSON string.
      *
@@ -181,7 +181,7 @@ export class WasmFramework {
     update_concept_metadata(id: string, metadata_json: string): Promise<void>;
 }
 
-export function cosine_similarity(a: Uint8Array, b: Uint8Array): number;
+export function cosine_similarity(a: Uint8Array | number[], b: Uint8Array | number[]): number;
 
 export function encode_text(text: string): Uint8Array;
 
@@ -193,58 +193,58 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
-    readonly wasmframework_probe_with_graph: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => any;
-    readonly wasmframework_probe_text_with_graph: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => any;
-    readonly wasmframework_bfs: (a: number, b: number, c: number) => any;
-    readonly wasmframework_shortest_path: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly wasmframework_traverse: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly initialize_wasm: () => void;
     readonly __wbg_wasmframework_free: (a: number, b: number) => void;
-    readonly wasmframework_new: () => any;
-    readonly wasmframework_setNamespace: (a: number, b: number, c: number) => any;
-    readonly wasmframework_getNamespace: (a: number) => any;
-    readonly wasmframework_inject_concept: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly wasmframework_probe: (a: number, b: number, c: number, d: number) => any;
+    readonly cosine_similarity: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly encode_text: (a: number, b: number) => [number, number];
+    readonly initialize_wasm: () => void;
+    readonly random_hypervector: () => [number, number];
     readonly wasmframework_associate: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
+    readonly wasmframework_associate_many: (a: number, b: any) => any;
+    readonly wasmframework_bfs: (a: number, b: number, c: number) => any;
+    readonly wasmframework_clear_associations: (a: number, b: number, c: number) => any;
+    readonly wasmframework_concept_count: (a: number) => any;
     readonly wasmframework_delete_concept: (a: number, b: number, c: number) => any;
-    readonly wasmframework_update_concept: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly wasmframework_diffVersions: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly wasmframework_disassociate: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly wasmframework_exportNamespaceToBytes: (a: number, b: number, c: number) => any;
+    readonly wasmframework_exportToBytes: (a: number) => any;
+    readonly wasmframework_getNamespace: (a: number) => any;
+    readonly wasmframework_getVersion: (a: number, b: number, c: number, d: number) => any;
     readonly wasmframework_get_associations: (a: number, b: number, c: number) => any;
     readonly wasmframework_get_concept: (a: number, b: number, c: number) => any;
-    readonly wasmframework_inject_concepts: (a: number, b: any, c: any) => any;
-    readonly wasmframework_associate_many: (a: number, b: any) => any;
-    readonly wasmframework_probe_batch: (a: number, b: any, c: number) => any;
-    readonly wasmframework_metrics_snapshot: (a: number) => any;
-    readonly wasmframework_processSequence: (a: number, b: any) => any;
-    readonly wasmframework_exportToBytes: (a: number) => any;
     readonly wasmframework_importFromBytes: (a: number, b: any, c: number) => any;
-    readonly random_hypervector: () => [number, number];
-    readonly encode_text: (a: number, b: number) => [number, number];
-    readonly cosine_similarity: (a: number, b: number, c: number, d: number) => [number, number, number];
-    readonly wasmframework_stats: (a: number) => any;
-    readonly wasmframework_concept_count: (a: number) => any;
-    readonly wasmframework_update_concept_metadata: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly wasmframework_clear_associations: (a: number, b: number, c: number) => any;
-    readonly wasmframework_neighbors: (a: number, b: number, c: number, d: number) => any;
-    readonly wasmframework_probe_filtered: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
-    readonly wasmframework_on_event: (a: number, b: any) => void;
+    readonly wasmframework_inject_concept: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly wasmframework_inject_concepts: (a: number, b: any, c: any) => any;
     readonly wasmframework_inject_text: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly wasmframework_probe_text: (a: number, b: number, c: number, d: number) => any;
-    readonly wasmframework_probeTextSemantic: (a: number, b: number, c: number, d: number) => any;
     readonly wasmframework_listVersions: (a: number, b: number, c: number) => any;
-    readonly wasmframework_getVersion: (a: number, b: number, c: number, d: number) => any;
-    readonly wasmframework_diffVersions: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly wasmframework_metrics_snapshot: (a: number) => any;
+    readonly wasmframework_neighbors: (a: number, b: number, c: number, d: number) => any;
+    readonly wasmframework_new: () => any;
+    readonly wasmframework_on_event: (a: number, b: any) => void;
+    readonly wasmframework_probe: (a: number, b: number, c: number, d: number) => any;
+    readonly wasmframework_probeTextSemantic: (a: number, b: number, c: number, d: number) => any;
+    readonly wasmframework_probe_batch: (a: number, b: any, c: number) => any;
+    readonly wasmframework_probe_filtered: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
+    readonly wasmframework_probe_text: (a: number, b: number, c: number, d: number) => any;
+    readonly wasmframework_probe_text_with_graph: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => any;
+    readonly wasmframework_probe_with_graph: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => any;
+    readonly wasmframework_processSequence: (a: number, b: any) => any;
     readonly wasmframework_rollbackToVersion: (a: number, b: number, c: number, d: number) => any;
-    readonly wasmframework_exportNamespaceToBytes: (a: number, b: number, c: number) => any;
+    readonly wasmframework_setNamespace: (a: number, b: number, c: number) => any;
+    readonly wasmframework_shortest_path: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly wasmframework_stats: (a: number) => any;
+    readonly wasmframework_traverse: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly wasmframework_update_concept: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly wasmframework_update_concept_metadata: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly wasm_bindgen__convert__closures_____invoke__h0aa18a5d73a10c05: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen__convert__closures_____invoke__h8546859e1175efb6: (a: number, b: number, c: any, d: any) => void;
     readonly wasm_bindgen__convert__closures_____invoke__hbec7e8a328e3184f: (a: number, b: number) => number;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_exn_store: (a: number) => void;
     readonly __externref_table_alloc: () => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
-    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_destroy_closure: (a: number, b: number) => void;
     readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_start: () => void;
