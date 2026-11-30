@@ -1485,3 +1485,21 @@ plus the baseline run's job list settles it in one command, and both were green.
 needed by the fix, re-create rather than rebase: the new branch keeps `main`'s dependency set exactly
 and the refresh becomes its own decidable PR. A wrong rationale is a defect even when every required
 context passes, because the next reader inherits the explanation, not the CI log.
+
+## 2026-11-30 — a sensor nobody can fire is not a sensor
+
+ADR-0107's justification was "an untagged dispatch of `release.yml` proves the configs". The first
+dispatch proved the sentence false: `validate` refused because its CI/Pre-Release-Gate preflight ran
+on dry runs too, and that gate is `workflow_run`-triggered on `main` only — so the check could never
+pass off `main`, and the proof was structurally unreachable until after the merge it was supposed to
+justify. A preflight that protects a publish must be exempt where nothing is published; that is the
+same rule the tag assertions next to it already followed. Three dispatches later the real answer
+appeared (`Retrieved token successfully`), which cost ~20 minutes each but was the only way to learn
+it. When you add a proof mechanism, fire it once before claiming it works, and record the run id — the
+first two attempts are the evidence that the mechanism needed fixing, not noise around it.
+
+Two operational facts worth keeping: `gh pr merge` can answer "the base branch policy prohibits the
+merge" for a PR whose required contexts are green (`PUT /pulls/{n}/merge` merged it immediately), and
+`Build CLI (macos-*)` can be cancelled after 15 minutes with `steps: []` — a runner that never picked
+the job up, which `gh pr checks` renders as `fail` while the job's own conclusion is `cancelled`. Check
+the ruleset's required contexts before treating either as a real refusal.

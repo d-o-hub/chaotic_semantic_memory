@@ -87,9 +87,10 @@ world_state:
                                      #   was refused (run 44030925121: the trusted-publisher configs
                                      #   name release.yml, the JWT carries publish-crates.yml).
                                      #   True therefore means the release is complete, not that the
-                                     #   ADR-0104 path works: crates_io_trusted_publishers_configured
-                                     #   and release_run_drives_crates_io_publish stay false, and the
-                                     #   old token stays live until an OIDC dispatch succeeds.
+                                     #   ADR-0104 path works: the two crates.io flags were false while
+                                     #   that split lived, and flipped true on 2026-11-30 (run
+                                     #   46405821816) once ADR-0107 put the publisher back inside
+                                     #   release.yml; revoking the legacy token is the last owner step.
   audit_followup_wave_merged: true   # 2026-10-30: PR #947 -> 3953e818
   release_gate_race_repaired: true   # 2026-10-30: bounded 30m same-SHA gate wait (#953/#962)
   release_refusal_names_the_failing_gate_job: true  # #960: gate-failure-detail.sh names the job
@@ -100,23 +101,33 @@ world_state:
                                      #   (id-token: write, environment crates.io); no workflow reads
                                      #   secrets.CARGO_REGISTRY_TOKEN any more. Proven locally by
                                      #   scripts/test-verify-release-step.sh, not yet by a live dispatch.
-  release_run_drives_crates_io_publish: false       # 2026-11-29 (ADR-0107): the publish is now a
+  release_run_drives_crates_io_publish: true        # 2026-11-30 (ADR-0107, proven): the publish is a
                                      #   `publish-crates` job inside release.yml (the nine configs name
                                      #   that file), so a release run drives crates.io directly instead
-                                     #   of dispatching publish-crates.yml. Code + fixtures pass; still
-                                     #   false because no run has yet proven the exchange — the first
-                                     #   evidence available is an untagged dispatch of release.yml on
-                                     #   main, which exercises the exchange and publishes nothing.
-  crates_io_trusted_publishers_configured: false # 2026-11-17 (run 44030925121) proved the nine
-                                     #   configs *exist* and name `release.yml`; the JWT came from
-                                     #   publish-crates.yml, hence HTTP 400 per crate. ADR-0107 moved the
-                                     #   publisher into release.yml, so as of 2026-11-29 the configs and
-                                     #   the code agree and no crates.io UI edit is owed. The flag stays
-                                     #   false until an exchange actually succeeds (untagged dispatch of
-                                     #   release.yml on main), because "the configs look right" is not
-                                     #   evidence an exchange ran. Revoking the legacy API token is still
-                                     #   an owner action. Revoking the old API token on crates.io is still
-                                     #   owed (ADR-0104).
+                                     #   of dispatching publish-crates.yml. Run 46405821816 is the
+                                     #   evidence: an untagged dispatch on a branch head passed
+                                     #   `validate`, all five CLI matrix builds (including the
+                                     #   cross-compiled aarch64 one), `build-wasm`, and
+                                     #   `publish-crates` — token retrieved, nine `cargo publish
+                                     #   --dry-run` calls each ending "aborting upload due to dry run",
+                                     #   reconciliation reporting nothing to publish. Two blockers the
+                                     #   sensor exposed were fixed in the same PR (#1093 -> 87c0921a):
+                                     #   the CI/Pre-Release-Gate preflight had no dry-run exemption
+                                     #   (no branch head could satisfy it), and every build inherited
+                                     #   CARGO_BUILD_WARNINGS=deny from setup-rust-toolchain.
+  crates_io_trusted_publishers_configured: true      # 2026-11-30 (run 46405821816): the exchange
+                                     #   succeeded against `release.yml` — "Retrieved JWT token
+                                     #   successfully" then "Requesting token from:
+                                     #   https://crates.io/api/v1/trusted_publishing/tokens", token
+                                     #   revoked in the post step. The nine trusted-publisher configs
+                                     #   match this file, so no crates.io UI edit is owed (the 2026-11-17
+                                     #   400s in run 44030925121 were the filename comparison against
+                                     #   publish-crates.yml, which is now deleted). The first attempt
+                                     #   (run 46393422167) retrieved the token and then died on
+                                     #   deny-warnings, which is why the assertion is "exchange
+                                     #   succeeded", not "a dispatch was attempted". One owner action
+                                     #   remains from #1070: revoke the legacy crates.io API token,
+                                     #   which no workflow reads any more (ADR-0104, ADR-0107).
   host_subprocesses_isolated_from_nix_env: true     # #949/#981: 37-case fixture; nix jobs use use-flakehub: false
   active_wave: 33
   wave_32_status: complete           # 2026-11-25: all four GOAP_AUDIT_2026_07_14 phase exits are
@@ -306,18 +317,15 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: move_crates_io_publish_into_release_yml_1070   # 2026-11-29: ADR-0107.
-                               #   Root cause of every failed crates.io publish, read off run
-                               #   44030925121: the nine trusted-publisher configs name `release.yml`
-                               #   while the JWT came from `publish-crates.yml` -> HTTP 400 per crate.
-                               #   The split existed only because crates.io refuses OIDC tokens minted
-                               #   from `workflow_run`, and ADR-0106 replaced that trigger with a `v*`
-                               #   tag push, so the publisher moved back into release.yml as the
-                               #   `publish-crates` job (environment crates.io, id-token: write,
-                               #   queue: max, 25-min bound) and `publish-crates.yml` +
-                               #   `trigger-crates-io-publish` are deleted. Untagged dispatch runs the
-                               #   exchange with --dry-run, which is the config sensor. Zero crates.io
-                               #   UI edits needed (the alternative was nine, in a console with no API).
-                               #   Fixtures: test-verify-release-step.sh 103/103, test-release-verdict.sh
-                               #   29/29. Both crates.io flags stay false until a dispatch proves the
-                               #   exchange; #1070 keeps the token revocation.
+  action_last_completed: drain_pr_queue_and_prove_crates_io_exchange   # 2026-11-30.
+                               #   #1093 -> 87c0921a (the ADR-0107 release fix, plus the three defects
+                               #   its own dispatch exposed: no dry-run exemption on the gate preflight,
+                               #   CARGO_BUILD_WARNINGS=deny inherited from setup-rust-toolchain, and a
+                               #   cross-compiled aarch64 artifact executed on an x86_64 runner). Sensor
+                               #   runs 46389783527 / 46393422167 / 46405821816, the last fully green:
+                               #   that run id is what flipped both crates.io flags. #1094 -> 779ea6f8
+                               #   (lock refresh + .d.ts + tempfile as dev-only + fuzz lock edge), then
+                               #   #1095 eb62c4d0, #1098 b3052892, #1099 9d653052, #1100 9d7fd2c0;
+                               #   #1096 and #1097 closed as zero-delta because #1094 already resolved
+                               #   every version they asked for. Zero PRs open, main at 9d7fd2c0.
+                               #   Verdicts: plans/PR_ROAST_2026_11_30.md.
