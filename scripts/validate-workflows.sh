@@ -257,6 +257,27 @@ check_common_issues() {
     finding_advisory "checkout without persist-credentials: false — add it for security"
   fi
 
+  # A checkout that sets `persist-credentials: false` leaves git itself without a
+  # credential: the token only reaches `gh`'s API calls. A later `git push` in such a
+  # file therefore has to authenticate git explicitly, or it dies with
+  #   fatal: could not read Username for 'https://github.com': No such device
+  # which is a red *job* inside a green required check-set (auto-release.yml's
+  # prepare, run 46609987455, 2026-12-01 — the automation could never open its own
+  # release pull request). Order-based on purpose: a push with no authentication
+  # before it anywhere in the file is the shape that cannot work.
+  if grep -q "persist-credentials: false" "$file"; then
+    local first_push first_auth
+    # `|| true` on both: grep exits 1 when there is no match, and under `set -euo
+    # pipefail` an unmatched assignment would abort the whole gate with no finding
+    # at all -- the exact silent-failure shape this check exists to prevent.
+    first_push="$(grep -nE '(^|[^a-z-])git push' "$file" | head -1 | cut -d: -f1 || true)"
+    first_auth="$(grep -nE 'gh auth setup-git|git remote set-url .*(x-access-token|GH_TOKEN|github\.token)' \
+      "$file" | head -1 | cut -d: -f1 || true)"
+    if [[ -n "$first_push" ]] && { [[ -z "$first_auth" ]] || (( first_auth > first_push )); }; then
+      finding_error "git push with no git credential: persist-credentials is disabled and no 'gh auth setup-git' precedes the push"
+    fi
+  fi
+
   # Check for hardcoded secrets
   if grep -qE "(password|token|secret|key|api_key).*=.*['\"][^'$]*['\"]" "$file"; then
     finding_error "possible hardcoded secret detected"

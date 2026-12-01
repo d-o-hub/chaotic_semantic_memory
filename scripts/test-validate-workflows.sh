@@ -440,6 +440,49 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+echo "Test 7: a git push behind a credential-less checkout is an ERROR, and auth clears it"
+# The shape that failed run 46609987455: checkout disables persist-credentials, then
+# a step pushes. Nothing authenticates git, so the push cannot work -- and the run
+# that proved it was red in a job whose required contexts were all green.
+write_workflow <<'YML'
+---
+name: mock
+on:
+  push:
+    branches:
+      - main
+permissions: read-all
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4.1.7
+        with:
+          persist-credentials: false
+      - run: |
+          git push origin HEAD:refs/heads/release/v9
+        shell: bash
+YML
+run_gate
+if [[ "${GATE_STATUS}" -ne 0 ]] \
+    && [[ "${GATE_OUTPUT}" == *"git push with no git credential"* ]]; then
+    ok "a credential-less push is an error-class finding"
+else
+    ko "credential-less push was not reported as an error (status=${GATE_STATUS}); output was:"
+    printf '%s\n' "${GATE_OUTPUT}"
+fi
+# Same file, with the authentication the workflow now carries: the error must clear.
+sed -i 's|^          git push|          gh auth setup-git\n          git push|' \
+    "${TEST_DIR}/.github/workflows/mock.yml"
+run_gate
+if [[ "${GATE_OUTPUT}" != *"git push with no git credential"* ]]; then
+    ok "'gh auth setup-git' before the push clears the finding"
+else
+    ko "the finding survived the fix, so the check cannot be satisfied (status=${GATE_STATUS}); output was:"
+    printf '%s\n' "${GATE_OUTPUT}"
+fi
+
+# ---------------------------------------------------------------------------
 echo "────────────────────────────────────────────────────────"
 echo "Tests run: ${RUNS}, failed: ${FAILURES}, skipped: ${SKIPPED}"
 if [[ "${FAILURES}" -ne 0 ]]; then
