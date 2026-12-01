@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-01
+
 ### Security
 - **crates.io publishing moved back into `release.yml` (ADR-0107)**: the nine
   trusted-publisher configs name `release.yml`, so the OIDC JWT minted by a job

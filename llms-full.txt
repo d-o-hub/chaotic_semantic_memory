@@ -2,7 +2,7 @@
 
 > AI memory systems with hyperdimensional vectors and chaotic reservoirs
 
-**Version:** 0.3.9
+**Version:** 0.4.0
 **License:** MIT
 **Repository:** https://github.com/d-o-hub/chaotic_semantic_memory
 **Keywords:** ai, memory, hypervector, reservoir, wasm
@@ -16,12 +16,12 @@
 - clap_complete (4.5.42)
 - cloudevents-sdk (0.9.0)
 - colored (2.2.0)
-- csm-chaos (0.3.9)
-- csm-core-lib (0.3.9)
-- csm-embedding (0.3.9)
-- csm-memory (0.3.9)
-- csm-retrieval (0.3.9)
-- csm-traits (0.3.9)
+- csm-chaos (0.4.0)
+- csm-core-lib (0.4.0)
+- csm-embedding (0.4.0)
+- csm-memory (0.4.0)
+- csm-retrieval (0.4.0)
+- csm-traits (0.4.0)
 - fastembed (4)
 - glob (0.3.2)
 - hnsw_rs (0.3.4)
@@ -992,7 +992,7 @@ features: `ann-hnsw` (graph) and `ann-lsh` (chaotic locality-sensitive
 hashing). Enable exactly one:
 
 ```toml
-chaotic_semantic_memory = { version = "0.3", default-features = false, features = ["ann-hnsw"] }
+chaotic_semantic_memory = { version = "0.4", default-features = false, features = ["ann-hnsw"] }
 ```
 
 With no ANN feature enabled, retrieval uses the two-stage bucket heuristic with
@@ -1179,14 +1179,14 @@ WASM support is enabled automatically when compiling for the `wasm32` target arc
 
 ```toml
 [dependencies]
-chaotic_semantic_memory = { version = "0.3" }
+chaotic_semantic_memory = { version = "0.4" }
 ```
 
 For library-only consumers who don't need the CLI binary or its dependencies:
 
 ```toml
 [dependencies]
-chaotic_semantic_memory = { version = "0.3", default-features = false }
+chaotic_semantic_memory = { version = "0.4", default-features = false }
 ```
 
 ##### WASM npm Package (for JS/TS)

@@ -1,6 +1,6 @@
 [package]
 name = "csm-wasm"
-version = "0.3.9"
+version = "0.4.0"
 edition = "2024"
 rust-version.workspace = true
 description = "WASM bindings for chaotic_semantic_memory"
@@ -8,11 +8,11 @@ license = "MIT"
 repository = "https://github.com/d-o-hub/chaotic_semantic_memory"
 
 [dependencies]
-chaotic_semantic_memory = { path = "../..", version = "0.3.9", default-features = false, features = ["wasm"] }
-csm-core-lib = { path = "../csm-core-lib", version = "0.3.9" }
-csm-memory = { path = "../csm-memory", version = "0.3.9" }
-csm-retrieval = { path = "../csm-retrieval", version = "0.3.9", default-features = false }
-csm-traits = { path = "../csm-traits", version = "0.3.9" }
+chaotic_semantic_memory = { path = "../..", version = "0.4.0", default-features = false, features = ["wasm"] }
+csm-core-lib = { path = "../csm-core-lib", version = "0.4.0" }
+csm-memory = { path = "../csm-memory", version = "0.4.0" }
+csm-retrieval = { path = "../csm-retrieval", version = "0.4.0", default-features = false }
+csm-traits = { path = "../csm-traits", version = "0.4.0" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 wasm-bindgen = "0.2.100"
