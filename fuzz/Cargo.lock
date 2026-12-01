@@ -339,7 +339,7 @@ dependencies = [
 
 [[package]]
 name = "chaotic_semantic_memory"
-version = "0.3.9"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -585,14 +585,14 @@ dependencies = [
 
 [[package]]
 name = "csm-chaos"
-version = "0.3.9"
+version = "0.4.0"
 dependencies = [
  "libm",
 ]
 
 [[package]]
 name = "csm-core-lib"
-version = "0.3.9"
+version = "0.4.0"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.4.3",
@@ -607,7 +607,7 @@ dependencies = [
 
 [[package]]
 name = "csm-embedding"
-version = "0.3.9"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "csm-core-lib",
@@ -621,7 +621,7 @@ dependencies = [
 
 [[package]]
 name = "csm-memory"
-version = "0.3.9"
+version = "0.4.0"
 dependencies = [
  "bincode",
  "csm-core-lib",
@@ -636,7 +636,7 @@ dependencies = [
 
 [[package]]
 name = "csm-persistence"
-version = "0.3.9"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "csm-core-lib",
@@ -653,7 +653,7 @@ dependencies = [
 
 [[package]]
 name = "csm-retrieval"
-version = "0.3.9"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "csm-core-lib",
@@ -667,7 +667,7 @@ dependencies = [
 
 [[package]]
 name = "csm-traits"
-version = "0.3.9"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "chrono",
