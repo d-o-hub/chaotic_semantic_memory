@@ -209,6 +209,16 @@ jobs:
           # bump is a pure function of the tagged history, so the new content
           # supersedes the old. The lease is well defined once the branch is
           # fetched, and creating a branch needs no lease at all.
+          #
+          # The checkout above keeps `persist-credentials: false` on purpose, which
+          # also means git has no credential here -- `GH_TOKEN` authenticates `gh`'s
+          # API calls only. Without this line the push dies with
+          #   fatal: could not read Username for 'https://github.com': No such device
+          # (run 46609987455, 2026-12-01), i.e. the automation could never open its own
+          # release pull request. `gh auth setup-git` wires the same token into a
+          # github.com credential helper for this step; nothing is persisted to the
+          # checkout, so the security property the checkout set is unchanged.
+          gh auth setup-git
           git fetch origin "$branch" 2>/dev/null || true
           git push --force-with-lease origin "HEAD:refs/heads/${branch}"
           # The body is generated exactly once and handed to both paths. A
