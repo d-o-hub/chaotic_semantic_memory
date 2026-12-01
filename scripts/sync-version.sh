@@ -55,7 +55,16 @@ echo "  ✓ Updated VERSION"
 sed -i -E 's/^version = "[0-9]+\.[0-9]+\.[0-9]+"/version = "'"$VERSION"'"/' Cargo.toml
 echo "  ✓ Updated Cargo.toml root version"
 
-# 3. Update documentation / examples version strings
+# 3. Update documentation / examples version strings.
+# The install lines carry major.minor, not the full version, so after the first release
+# they read `version = "0.3"` — a `$CURRENT_VERSION` (0.3.9) substitution can never match
+# them again. That is why the generated v0.4.0 release PR (#1103) shipped README at 0.3
+# and reddened check-docs-links.sh ("README.md (installation): 0.3 (expected 0.4)").
+# Anchored on the crate name so no unrelated dependency example is rewritten.
+for doc in README.md book/src/getting-started.md; do
+    [ -f "$doc" ] || continue
+    sed -i -E "s/(chaotic_semantic_memory = \{ version = )\"[0-9]+\.[0-9]+(\.[0-9]+)?\"/\1\"${MAJOR_MINOR}\"/g" "$doc"
+done
 sed -i "s/version = \"$CURRENT_VERSION\"/version = \"$MAJOR_MINOR\"/g" README.md 2>/dev/null || true
 if [ -f "book/src/getting-started.md" ]; then
     sed -i "s/version = \"$CURRENT_VERSION\"/version = \"$MAJOR_MINOR\"/g" book/src/getting-started.md || true
@@ -106,6 +115,21 @@ if ! python3 scripts/workspace-version-edges.py --sync "$VERSION"; then
     exit 2
 fi
 echo "  ✓ Updated intra-workspace dependency pins"
+
+# 6b. `fuzz/` is a second workspace with its own lockfile, and that lock records every
+# path member's version, so a version bump invalidates it. `Fuzz Workspace Build` runs
+# `cargo check --manifest-path fuzz/Cargo.toml --locked`, which refuses an out-of-date
+# lock — measured on the generated release PR (#1103): fuzz/Cargo.lock still said 0.3.9
+# while the root package was 0.4.0, so the release pull request could never go green.
+# `cargo metadata` re-resolves and rewrites the lock without compiling libfuzzer.
+if [ -f "fuzz/Cargo.toml" ]; then
+    if ! cargo metadata --manifest-path fuzz/Cargo.toml --format-version 1 >/dev/null; then
+        echo "Error: fuzz/Cargo.lock could not be re-resolved; the release PR would fail" >&2
+        echo "  Fuzz Workspace Build (cargo check --manifest-path fuzz/Cargo.toml --locked)." >&2
+        exit 2
+    fi
+    echo "  ✓ Synchronized fuzz/Cargo.lock"
+fi
 
 # 6. Synchronize Cargo.lock AFTER manifest updates
 echo "  Updating Cargo.lock..."
