@@ -442,6 +442,60 @@ check('verify-release still runs when the publish failed, to say which half is s
 check('a crates.io miss points at the job that publishes',
       'publish-crates' in prun or 'publish-crates' in rel_raw.replace('publish-crates:', ''))
 
+
+# v0.4.0 (run 46761220163): the verify job spent its whole 20-minute cap inside a registry
+# probe, was reported `cancelled`, and wrote no rows -- so a complete release read as a
+# failed one. Two properties keep that from recurring: no registry request may be unbounded
+# (a stalled TCP read is what consumes the cap), and the retry loop must stop at an internal
+# deadline that leaves time to print the verdict before the job timeout arrives.
+def bounded_registry_calls(doc):
+    problems = []
+    for jname, j in (doc.get('jobs') or {}).items():
+        for s in (j.get('steps') or []):
+            for line in str(s.get('run', '')).splitlines():
+                code = line.strip()
+                if not code or code.startswith('#'):
+                    continue
+                if 'curl ' in code and '--max-time' not in code:
+                    problems.append('%s/%s: %s' % (jname, s.get('name', '<unnamed>'), code[:70]))
+                if 'npm view' in code and 'timeout ' not in code:
+                    problems.append('%s/%s: %s' % (jname, s.get('name', '<unnamed>'), code[:70]))
+    return not problems, problems
+
+
+check('every registry request is bounded by a client-side timeout',
+      bounded_registry_calls(rel)[0], bounded_registry_calls(rel)[1])
+mutant_net = yaml.safe_load(rel_raw)
+for _j in (mutant_net.get('jobs') or {}).values():
+    for _s in (_j or {}).get('steps') or []:
+        if 'run' in _s:
+            _s['run'] = (_s['run'].replace('--max-time 25', '')
+                         .replace('curl -sSL --connect-timeout 5', 'curl -sSL')
+                         .replace('timeout 60 npm view', 'npm view'))
+check('self-control: the same workflow with the request timeouts removed fails the predicate',
+      not bounded_registry_calls(mutant_net)[0])
+
+
+def verify_budget(doc):
+    vj = (doc.get('jobs') or {}).get('verify-release') or {}
+    body = '\n'.join(str(s.get('run', '')) for s in (vj.get('steps') or []))
+    m = re.search(r'^\s*BUDGET_SECONDS=(\d+)\s*$', body, re.M)
+    return vj.get('timeout-minutes'), (int(m.group(1)) if m else None), body
+
+
+def budget_fits(bound, budget):
+    return (isinstance(bound, int) and isinstance(budget, int)
+            and 0 < budget <= bound * 60 - 120)
+
+
+vr_bound, vr_budget, vr_body = verify_budget(rel)
+check('the verify retry loop stops at a budget with time left to report',
+      budget_fits(vr_bound, vr_budget), (vr_bound, vr_budget))
+check('the step checks that budget before probing and before sleeping',
+      vr_body.count('-ge "$DEADLINE"') >= 2, vr_body.count('-ge "$DEADLINE"'))
+check('self-control: a budget at the job timeout fails the predicate',
+      not budget_fits(vr_bound, (vr_bound or 0) * 60), (vr_bound, (vr_bound or 0) * 60))
+
 for name, ok, detail in checks:
     sys.stdout.write('%s\t%s%s\n' % ('PASS' if ok else 'FAIL', name, detail))
 PY
