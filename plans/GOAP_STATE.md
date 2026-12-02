@@ -97,6 +97,15 @@ world_state:
   verify_release_collects_all_verdicts: true        # #954/#973: every probe's verdict is collected
   crates_io_index_checks_match_the_index: true      # #971/#973: `"vers":"$VERSION"` matches sparse index
   verify_release_retries_re_query: true             # #972/#973: probes re-query, not replay a substitution
+  verify_release_probes_checked_out_and_bounded: true  # 2026-12-02 (#1105/#1106/#1109): verify-release
+                                     #   checks out the tree before probing (its nine crates probes shell
+                                     #   out to scripts/crates-io-index-path.sh, which the job never had
+                                     #   since #1001) and every registry request is client-bounded behind
+                                     #   a 900 s deadline inside the 20-minute job timeout. Evidence: run
+                                     #   46934516490 (tag v0.4.0, main 69f38c20) is fully green; the
+                                     #   failure that exposed it, run 46923906323, printed "bash:
+                                     #   scripts/crates-io-index-path.sh: No such file or directory"
+                                     #   while publish-crates probed the same helper in the same run.
   crates_io_publishing_moved_to_oidc_dispatch: true # ADR-0104: publish-crates.yml mints a 30-min token
                                      #   (id-token: write, environment crates.io); no workflow reads
                                      #   secrets.CARGO_REGISTRY_TOKEN any more. Proven locally by
@@ -317,15 +326,21 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: drain_pr_queue_and_prove_crates_io_exchange   # 2026-11-30.
-                               #   #1093 -> 87c0921a (the ADR-0107 release fix, plus the three defects
-                               #   its own dispatch exposed: no dry-run exemption on the gate preflight,
-                               #   CARGO_BUILD_WARNINGS=deny inherited from setup-rust-toolchain, and a
-                               #   cross-compiled aarch64 artifact executed on an x86_64 runner). Sensor
-                               #   runs 46389783527 / 46393422167 / 46405821816, the last fully green:
-                               #   that run id is what flipped both crates.io flags. #1094 -> 779ea6f8
-                               #   (lock refresh + .d.ts + tempfile as dev-only + fuzz lock edge), then
-                               #   #1095 eb62c4d0, #1098 b3052892, #1099 9d653052, #1100 9d7fd2c0;
-                               #   #1096 and #1097 closed as zero-delta because #1094 already resolved
-                               #   every version they asked for. Zero PRs open, main at 9d7fd2c0.
-                               #   Verdicts: plans/PR_ROAST_2026_11_30.md.
+  action_last_completed: verify_release_checkout_and_budget_1105   # 2026-12-02.
+                               #   v0.4.0's release run (46761220163) reported verify-release
+                               #   `cancelled`: every crates.io probe shells out to
+                               #   scripts/crates-io-index-path.sh, which the job never checked out,
+                               #   and 9 probes x 245 s of backoff outlived the 20-minute cap.
+                               #   #1106 -> a6b27e07 bounds each registry request and stops the retry
+                               #   loop at a 900 s deadline with named `Unverified` rows; #1109 ->
+                               #   7e846834 adds the checkout and a fixture self-control that removes it
+                               #   from a parsed copy. Before either could merge, Rust 1.100 (the
+                               #   unpinned nix flake resolved a newer stable between two runs on the
+                               #   same commit) reddened the required `lint` context: #1107 -> 47c89c78
+                               #   removed one redundant clone and the manifest-lint dead weight
+                               #   (csm-memory/csm-retrieval `tokio`, csm-wasm's wasm glue moved under
+                               #   the wasm32 target table). Recovery dispatch 46934516490 (tag
+                               #   v0.4.0, main 69f38c20) is fully green: 14/14 jobs, verify-release
+                               #   success. #1105 closed; #1070 keeps only the owner's legacy-token
+                               #   revoke. Zero PRs open.
+                               #   Verdicts: plans/PR_ROAST_2026_12_02.md.

@@ -1503,3 +1503,32 @@ merge" for a PR whose required contexts are green (`PUT /pulls/{n}/merge` merged
 `Build CLI (macos-*)` can be cancelled after 15 minutes with `steps: []` — a runner that never picked
 the job up, which `gh pr checks` renders as `fail` while the job's own conclusion is `cancelled`. Check
 the ruleset's required contexts before treating either as a real refusal.
+
+## 2026-12-02 — a verifier that shells out is only as good as its checkout
+
+`verify-release` had been red-by-construction since #1001: it probed crates.io through
+`scripts/crates-io-index-path.sh`, a repository script, but the job never checked the repository out.
+The probe printed "No such file or directory", built an empty URL, and every crate read Missing. The
+replay fixture could not see it because it runs the step body with its cwd at the repo root — the exact
+environment the job lacks. Replay fixtures must not assume the job's workspace matches the developer's;
+a structural assertion (checkout present, ordered before the probe) with a self-control is the layer
+that catches wiring. The control that localised it in run 46923906323: the publish job probed the same
+helper successfully at 16:32, the verifier failed at 16:35.
+
+## 2026-12-02 — an unpinned gate is a moving target
+
+`flake.nix` has no committed `flake.lock` and resolves FlakeHub channels. Between two runs on the same
+commit, the devShell moved from clippy 1.99.1 to 1.100.0, and the required `lint` context went from
+green to red on a diff that touched no Rust: `redundant_clone` fired, then cargo's now-stable manifest
+lints fired after that was fixed, then the wasm-glue deps surfaced one at a time. Treat a green lint as
+evidence for that head only. When a new stable lint lands, delete the dead weight
+(coding-standards §6) instead of allowing the class — and remember `unused_dependencies` is per target:
+wasm-only deps belong under the wasm32 target table, not deleted.
+
+## 2026-12-02 — cancellation hides the artifact; a budget names it
+
+The original failure was a `cancelled` job: 13 registry probes x 8 attempts x 245 s of backoff against a
+20-minute cap, with summaries written only per probe, so nothing was reported. A client-side timeout
+plus an internal deadline under the job timeout converted the same defect into rows naming all nine
+crates. The budget did not fix the verifier — it made the verifier's failure legible, which is what
+pointed at the missing checkout.

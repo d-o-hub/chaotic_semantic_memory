@@ -79,10 +79,16 @@ exit 101 on a PR whose diff was unrelated).
 
 - Delete the dead weight; do not allow the lint. `[lints.cargo]` is accepted by 1.100 but prints
   "unused manifest key" on 1.88, and an allow silences the whole class — including the case below.
+- The gate's toolchain is **not pinned**: `flake.nix` has no committed `flake.lock` and resolves
+  FlakeHub channels, so the devShell moved from clippy 1.99.1 (2026-12-01) to 1.100.0 (2026-12-02)
+  between two runs on the same commit. A green `lint` on one head is not evidence for the next: rerun
+  it, and treat a new stable lint as work, not as a flake.
 - `unused_dependencies` is **per target**: a host build flags deps that only a
   `wasm32-unknown-unknown` build consumes (csm-wasm's `wasm-bindgen`/`js-sys`/`web-sys`/`getrandom`
-  sit next to a `lib.rs` that only re-exports). Verify with the other target's gate
-  (`cargo check --target wasm32-unknown-unknown -p csm-wasm`) before deleting anything.
+  sit next to a `lib.rs` that only re-exports). Declare them under
+  `[target.'cfg(target_arch = "wasm32")'.dependencies]` — deleting them breaks the wasm package, and
+  leaving them in `[dependencies]` reds every host build (#1107). Verify with the other target's gate
+  (`cargo check --target wasm32-unknown-unknown -p csm-wasm`) before touching the list.
 - `[workspace.package]` keys must be inherited by someone (`rust-version.workspace = true`); a key
   no member inherits is dead, and `homepage` equal to `repository` is redundant.
 - Reproduce locally before editing:

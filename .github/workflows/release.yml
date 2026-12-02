@@ -61,8 +61,10 @@ env:
   # publish-crates reported it as "failed to verify package tarball"). ci.yml:457 makes
   # the same override for the same reason, and the lint verdict belongs to CI, which is
   # a required context -- the release path must not refuse to package a tree CI passed
-  # because a warning survived to it. Fixing the warnings themselves is separate work
-  # (the root manifest's dev-only `tempfile`, csm-wasm's `web-sys` feature activation).
+  # because a warning survived to it. The warnings themselves were fixed separately:
+  # the root manifest's dev-only `tempfile` earlier, and the Rust 1.100 set (one
+  # redundant clone, dead `tokio`/`uuid` declarations, and csm-wasm's wasm glue moved
+  # under its wasm32 target table) in #1107.
   CARGO_BUILD_WARNINGS: allow
   # The tag this run releases. A tag push carries it in `github.ref_name`; the
   # recovery dispatch passes it as an input. Jobs that must act on the tag
