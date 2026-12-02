@@ -496,6 +496,31 @@ check('the step checks that budget before probing and before sleeping',
 check('self-control: a budget at the job timeout fails the predicate',
       not budget_fits(vr_bound, (vr_bound or 0) * 60), (vr_bound, (vr_bound or 0) * 60))
 
+
+# The crates.io index path helper is a repo script. The replay above runs with its cwd
+# at the repo root, so it cannot see a job that forgot to check the tree out: run
+# 46923906323 ran `bash scripts/crates-io-index-path.sh`, got "No such file or
+# directory", and reported all nine crates Missing while publish-crates probed the same
+# helper successfully in the same run.
+def verifier_checks_out(doc):
+    steps = ((doc.get('jobs') or {}).get('verify-release') or {}).get('steps') or []
+    checkout = [i for i, s in enumerate(steps)
+                if str(s.get('uses', '')).startswith('actions/checkout@')]
+    probe = [i for i, s in enumerate(steps)
+             if str(s.get('name', '')).startswith('Verify complete release')]
+    return bool(checkout) and bool(probe) and min(checkout) < min(probe)
+
+
+check('verify-release checks out the tree before the probe (the path helper is a script)',
+      verifier_checks_out(rel))
+mutant_checkout = yaml.safe_load(rel_raw)
+vr_mutant_steps = (((mutant_checkout.get('jobs') or {}).get('verify-release') or {})
+                   .get('steps') or [])
+vr_mutant_steps[:] = [s for s in vr_mutant_steps
+                      if not str(s.get('uses', '')).startswith('actions/checkout@')]
+check('self-control: the same verifier without its checkout fails the predicate',
+      not verifier_checks_out(mutant_checkout))
+
 for name, ok, detail in checks:
     sys.stdout.write('%s\t%s%s\n' % ('PASS' if ok else 'FAIL', name, detail))
 PY

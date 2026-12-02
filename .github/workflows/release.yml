@@ -945,6 +945,16 @@ jobs:
       # `gh attestation verify` reads the archive's build provenance.
       attestations: read
     steps:
+    # The crates.io index path helper is a repository script, not a built-in. Without
+    # a checkout the probe runs `bash scripts/crates-io-index-path.sh`, which prints
+    # "No such file or directory", builds an empty URL, and reports every crate as
+    # Missing (run 46923906323, where the same `crates-io-index-path.sh` probes in
+    # publish-crates passed in the same run). The fixture replays the step body with
+    # its cwd at the repo root, so only a structural check can catch this.
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4.1.7
+      with:
+        # Nothing is pushed or dispatched here; `GH_TOKEN` covers the asset query.
+        persist-credentials: false
     - name: Verify complete release across all registries
       run: |
         VERSION="${{ needs.validate.outputs.version }}"
