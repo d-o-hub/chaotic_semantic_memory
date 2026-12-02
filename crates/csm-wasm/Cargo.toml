@@ -8,23 +8,22 @@ license = "MIT"
 repository = "https://github.com/d-o-hub/chaotic_semantic_memory"
 
 [dependencies]
-chaotic_semantic_memory = { path = "../..", version = "0.4.0", default-features = false, features = ["wasm"] }
 csm-core-lib = { path = "../csm-core-lib", version = "0.4.0" }
 csm-memory = { path = "../csm-memory", version = "0.4.0" }
 csm-retrieval = { path = "../csm-retrieval", version = "0.4.0", default-features = false }
 csm-traits = { path = "../csm-traits", version = "0.4.0" }
 serde = { workspace = true }
 serde_json = { workspace = true }
+
+# Everything below is consumed only by the wasm32 build: the re-export in src/lib.rs
+# is cfg-gated to wasm32, and the bindgen/getrandom crates exist for the cdylib that
+# wasm-pack produces. A host build (cli, tests, doc) otherwise sees them as unused
+# dependencies, which `CARGO_BUILD_WARNINGS=deny` turns fatal under the 1.100
+# manifest lints.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+chaotic_semantic_memory = { path = "../..", version = "0.4.0", default-features = false, features = ["wasm"] }
 wasm-bindgen = "0.2.100"
 js-sys = "0.3.77"
-# Not referenced from Rust on purpose: this line exists for its `console` feature, which
-# `console_error_panic_hook` (the default feature) writes its panic text through. Cargo's
-# `unused_dependencies` lint reports it because no `web_sys::` path appears in the source;
-# deleting it would silently drop panic messages in the browser. Silencing the lint is not
-# an option at this toolchain (manifest lints), so `release.yml` allows the warning class
-# instead, with the reason recorded there.
-web-sys = { version = "0.3.77", features = ["console"] }
-console_error_panic_hook = { version = "0.1", optional = true }
 getrandom = { version = "0.4.2", features = ["wasm_js"] }
 
 [dev-dependencies]
@@ -32,9 +31,6 @@ wasm-bindgen-test = "0.3.50"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
-
-[features]
-default = ["console_error_panic_hook"]
 
 [package.metadata.wasm-pack.profile.release]
 wasm-opt = ["-O", "--enable-bulk-memory", "--enable-sign-ext", "--enable-nontrapping-float-to-int"]

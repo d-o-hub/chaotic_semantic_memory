@@ -266,7 +266,7 @@ mod tests {
             BinaryMetadataValue::String("hello".to_string()),
         ];
         for v in values {
-            let json: serde_json::Value = v.clone().into();
+            let json: serde_json::Value = v.into();
             let back: BinaryMetadataValue = json.clone().into();
             let json2: serde_json::Value = back.into();
             assert_eq!(json, json2);
