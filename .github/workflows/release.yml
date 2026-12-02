@@ -661,7 +661,7 @@ jobs:
         version_published() {
           local crate="$1" path
           path="$(bash scripts/crates-io-index-path.sh "${crate}")"
-          curl -sL "https://index.crates.io/${path}" | grep -qF "\"vers\":\"${VERSION}\""
+          curl -sL --connect-timeout 5 --max-time 25 "https://index.crates.io/${path}" | grep -qF "\"vers\":\"${VERSION}\""
         }
 
         FAILED=""
@@ -712,7 +712,7 @@ jobs:
         fi
         CRATE_PATH="$(bash scripts/crates-io-index-path.sh "${CSM_ROOT_CRATE}")"
         if [ "${DRY_RUN}" != "true" ] \
-          && curl -sL "https://index.crates.io/${CRATE_PATH}" | grep -qF "\"vers\":\"${VERSION}\""; then
+          && curl -sL --connect-timeout 5 --max-time 25 "https://index.crates.io/${CRATE_PATH}" | grep -qF "\"vers\":\"${VERSION}\""; then
           echo "⏭️ ${CSM_ROOT_CRATE}@${VERSION} already on crates.io, skipping"
         else
           echo "Publishing ${CSM_ROOT_CRATE}@${VERSION}..."
@@ -731,7 +731,7 @@ jobs:
         DUCKDB_PATH="$(bash scripts/crates-io-index-path.sh "${CSM_DUCKDB_CRATE}")"
         ROOT_PATH="$(bash scripts/crates-io-index-path.sh "${CSM_ROOT_CRATE}")"
         if [ "${DRY_RUN}" != "true" ] \
-          && curl -sL "https://index.crates.io/${DUCKDB_PATH}" | grep -qF "\"vers\":\"${VERSION}\""; then
+          && curl -sL --connect-timeout 5 --max-time 25 "https://index.crates.io/${DUCKDB_PATH}" | grep -qF "\"vers\":\"${VERSION}\""; then
           echo "⏭️ ${CSM_DUCKDB_CRATE}@${VERSION} already on crates.io, skipping"
           exit 0
         fi
@@ -745,7 +745,7 @@ jobs:
         # registry: the root version has to be in the index before this publish.
         echo "Waiting for ${CSM_ROOT_CRATE}@${VERSION} in sparse index..."
         for attempt in $(seq 1 30); do
-          if curl -sL "https://index.crates.io/${ROOT_PATH}" | grep -qF "\"vers\":\"${VERSION}\""; then
+          if curl -sL --connect-timeout 5 --max-time 25 "https://index.crates.io/${ROOT_PATH}" | grep -qF "\"vers\":\"${VERSION}\""; then
             echo "✅ ${CSM_ROOT_CRATE}@${VERSION} visible"
             break
           fi
@@ -769,7 +769,7 @@ jobs:
         MISSING=""
         for crate in ${CSM_PUBLISH_CRATES}; do
           path="$(bash scripts/crates-io-index-path.sh "${crate}")"
-          if curl -sL "https://index.crates.io/${path}" | grep -qF "\"vers\":\"${VERSION}\""; then
+          if curl -sL --connect-timeout 5 --max-time 25 "https://index.crates.io/${path}" | grep -qF "\"vers\":\"${VERSION}\""; then
             echo "✅ crates.io/${crate}@${VERSION}: Published"
           else
             echo "❌ crates.io/${crate}@${VERSION}: Missing"
@@ -820,7 +820,7 @@ jobs:
       id: npm-check
       run: |
         VERSION="${{ needs.validate.outputs.version }}"
-        NPM_VERSION=$(npm view @d-o-hub/chaotic_semantic_memory version 2>/dev/null || echo "none")
+        NPM_VERSION=$(timeout 60 npm view @d-o-hub/chaotic_semantic_memory version 2>/dev/null || echo "none")
         if [ "$NPM_VERSION" = "$VERSION" ]; then
           echo "already-published=true" >> $GITHUB_OUTPUT
         else
@@ -904,7 +904,7 @@ jobs:
       id: npm-check
       run: |
         VERSION="${{ needs.validate.outputs.version }}"
-        NPM_VERSION=$(npm view @d-o-hub/csm version 2>/dev/null || echo "none")
+        NPM_VERSION=$(timeout 60 npm view @d-o-hub/csm version 2>/dev/null || echo "none")
         if [ "$NPM_VERSION" = "$VERSION" ]; then
           echo "already-published=true" >> $GITHUB_OUTPUT
         else
@@ -951,6 +951,16 @@ jobs:
         ERRORS=""
         echo "## Release Verification for v${VERSION}" >> $GITHUB_STEP_SUMMARY
 
+        # The job is capped at 20 minutes and a registry probe used to have no request
+        # timeout: a stalled response spent the whole budget with nothing written to the
+        # summary, and the job was reported `cancelled` instead of naming the artifact
+        # (v0.4.0, run 46761220163). Every request below is bounded, and this deadline
+        # stops the retry loop while there is still time to print the verdict — so a
+        # slow registry can red the step with rows, never cancel it.
+        BUDGET_SECONDS=900
+        DEADLINE=$((SECONDS + BUDGET_SECONDS))
+        BUDGET_HIT=0
+
         check_with_retry() {
           local name="$1"
           local check_cmd="$2"
@@ -958,11 +968,23 @@ jobs:
           local delays=(5 10 15 20 30 45 60 60)
           local attempt=0
           while [ $attempt -lt $max_retries ]; do
+            if [ "$SECONDS" -ge "$DEADLINE" ]; then
+              BUDGET_HIT=1
+              ERRORS="${ERRORS}${name}; "
+              echo "❌ $name: Unverified (verification budget exhausted)" >> $GITHUB_STEP_SUMMARY
+              return 1
+            fi
             if eval "$check_cmd"; then
               echo "✅ $name: Published" >> $GITHUB_STEP_SUMMARY
               return 0
             fi
             attempt=$((attempt + 1))
+            if [ $((SECONDS + delays[$attempt - 1])) -ge "$DEADLINE" ]; then
+              BUDGET_HIT=1
+              ERRORS="${ERRORS}${name}; "
+              echo "❌ $name: Unverified (verification budget exhausted)" >> $GITHUB_STEP_SUMMARY
+              return 1
+            fi
             sleep ${delays[$attempt - 1]}
           done
           ERRORS="${ERRORS}${name}; "
@@ -983,10 +1005,11 @@ jobs:
         published_on_crates_io() {
           local crate="$1" path
           path="$(crates_io_path "${crate}")"
-          curl -sL "https://index.crates.io/${path}" | grep -qF "\"vers\":\"$VERSION\""
+          curl -sL --connect-timeout 5 --max-time 25 \
+            "https://index.crates.io/${path}" | grep -qF "\"vers\":\"$VERSION\""
         }
         published_on_npm() {
-          [ "$(npm view "$1" version 2>/dev/null || echo none)" = "$VERSION" ]
+          [ "$(timeout 60 npm view "$1" version 2>/dev/null || echo none)" = "$VERSION" ]
         }
         npm_attestation_present() {
           local pkg="$1" encoded doc
@@ -996,7 +1019,8 @@ jobs:
           # "missing" for an attested release. One segment short was the original
           # bug; this query names the field and the endpoint.
           encoded="${pkg//\//%2f}"
-          doc="$(curl -sSL -H 'Accept: application/vnd.npm.install-v1+json' \
+          doc="$(curl -sSL --connect-timeout 5 --max-time 25 \
+            -H 'Accept: application/vnd.npm.install-v1+json' \
             "https://registry.npmjs.org/${encoded}")"
           jq -e --arg v "$VERSION" \
             '(.versions[$v].version == $v)
@@ -1028,7 +1052,7 @@ jobs:
           EXPECTED_ASSETS="${EXPECTED_ASSETS} csm-${platform}-${arch}.tar.gz"
         done < <(jq -r '.[] | [.platform, .arch] | @tsv' <<< "${CLI_MATRIX}")
         EXPECTED_COUNT="$(wc -w <<< "${EXPECTED_ASSETS}" | tr -d ' ')"
-        ASSETS="$(gh release view "v${VERSION}" --repo ${{ github.repository }} --json assets --jq '.assets[].name' 2>/dev/null || true)"
+        ASSETS="$(timeout 60 gh release view "v${VERSION}" --repo ${{ github.repository }} --json assets --jq '.assets[].name' 2>/dev/null || true)"
         if [ -z "${ASSETS}" ]; then
           ERRORS="${ERRORS}github-assets; "
           echo "❌ GitHub Release assets: missing (no release or no assets)" >> $GITHUB_STEP_SUMMARY
@@ -1048,7 +1072,12 @@ jobs:
         fi
 
         if [ -n "$ERRORS" ]; then
-          echo "::error::Partial release detected! Missing: ${ERRORS}"
+          if [ "$BUDGET_HIT" = 1 ]; then
+            echo "⚠️ Verification budget (${BUDGET_SECONDS}s) exhausted; probes marked Unverified were not answered in time." >> $GITHUB_STEP_SUMMARY
+            echo "::error::Partial release detected! Missing: ${ERRORS} (verification budget exhausted)"
+          else
+            echo "::error::Partial release detected! Missing: ${ERRORS}"
+          fi
           # A crates.io miss has a named cause in this same run: `publish-crates`
           # publishes here, so read that job first. Re-dispatching this workflow for the
           # same tag is the recovery, because publishing is idempotent. Say this or the

@@ -72,6 +72,11 @@ paths independently and stays red while any crate is missing, with a `Crates.io 
 annotation that points at `publish-crates`. That is the intended signal, not a flake. The recovery is
 re-dispatching the same tag (`gh workflow run release.yml -f tag=v<version>`); an **untagged** dispatch
 runs the exchange and the packaging without uploading, which is how to prove the configs.
+Every registry request in the verifier (and in the publish probes) carries a client-side timeout
+(`--max-time`/`timeout`), and its retry loop stops at a 900 s budget inside the 20-minute job timeout:
+a slow registry reds the step with `Unverified` rows naming the artifact, where an unbounded probe used
+to consume the whole job cap and report the run `cancelled` with no rows at all (v0.4.0, run
+46761220163).
 
 ## Platform-Specific Notes
 - **macOS arm64**: NEON SIMD intrinsics require explicit unsafe blocks
