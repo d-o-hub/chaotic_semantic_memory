@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-02
+
+- fix(release): check out the tree in verify-release before probing (#1109)
+- fix(release): bound verify-release probes inside the job timeout (#1106)
+- fix(ci): clear the Rust 1.100 lint findings that red the lint gate (#1107)
+
 ## [Unreleased]
 
 ## [0.4.0] - 2026-12-01
