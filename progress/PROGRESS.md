@@ -3167,3 +3167,17 @@ The session drained the queue: #1093 (`87c0921a`), #1094 (`779ea6f8`), #1098 (`b
 (`9d653052`), #1100 (`9d7fd2c0`), #1095 (`eb62c4d0`) merged; #1096 and #1097 closed as zero-delta
 because #1094's refresh already resolved every version they asked for (`#1096` rebases onto `779ea6f8`
 with an empty diff). Verdicts: `plans/PR_ROAST_2026_11_30.md`. Zero PRs open; `main` `9d7fd2c0`.
+
+2026-12-02: v0.4.0 shipped, and its verifier was made real. The tag `v0.4.0` (`4f5ee1f3`) was published
+by the auto-release pipeline; release run 46761220163 reported `verify-release` `cancelled` after 20
+minutes with no per-artifact rows, while every artifact was live. #1106 (`a6b27e07`) bounded every
+registry request and stopped the retry loop at a 900 s deadline with named `Unverified` rows; the
+recovery run 46923906323 then named all nine crates Missing and its log showed the cause —
+`bash: scripts/crates-io-index-path.sh: No such file or directory`: the verifier had never checked the
+tree out since #1001, while `publish-crates` probed the same helper in the same run. #1109 (`7e846834`)
+added the checkout and a fixture self-control. In between, Rust 1.100 (the unpinned FlakeHub flake moved
+from 1.99.1 overnight) reddened the required `lint` context on every PR: #1107 (`47c89c78`) removed one
+redundant clone and the manifest-lint dead weight (`tokio` in csm-memory/csm-retrieval, csm-wasm's wasm
+glue moved under its wasm32 target table). Recovery dispatch 46934516490 (tag `v0.4.0`, `main`
+`69f38c20`) is fully green: 14/14 jobs, `verify-release` success. #1105 closed; #1070 keeps only the
+owner's legacy-token revoke. Verdicts: `plans/PR_ROAST_2026_12_02.md`.

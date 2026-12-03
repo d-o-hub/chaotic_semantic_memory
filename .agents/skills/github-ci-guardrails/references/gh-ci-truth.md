@@ -245,6 +245,17 @@ A local probe does **not** clear this class: `scripts/check-fuzz-lock.sh` runs `
 which reads an MSRV-incompatible lock without complaint (measured rc=0 on #988's tree). The gate is the
 compiling job, `cargo check --manifest-path fuzz/Cargo.toml --all-targets --locked`.
 
+## The watcher's exit code is not the verdict (measured 2026-12-02, #1106/#1107)
+
+`gh pr checks <n> --watch` exited **0** on two PRs whose required `lint` context was `FAILURE` (the
+run-list row and the `::error` annotation agreed). A watcher is a convenience, not a gate: read
+`gh pr checks <n> --required --json name,state` and require that the *six* required contexts are
+present before calling any set complete — a snapshot listing only `Codacy Static Code Analysis` is an
+incomplete registration of the new head, not a pass. Confirm failures with
+`gh run view --job <id> --log-failed`; a run still in progress refuses `gh run view --log`, so fetch
+the finished job's own log via `GET /repos/{owner}/{repo}/actions/jobs/{id}/logs` (follow the
+redirect) when only one job has completed.
+
 ## After green: land and verify
 
 1. `git fetch origin main` — the branch base must equal current `main`.

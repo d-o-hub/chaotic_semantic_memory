@@ -68,7 +68,9 @@ order) → npm publishes → `verify-release`. The publish **lives in `release.y
 crates.io trusted-publisher configs name that workflow file, and crates.io matches the JWT's
 `job_workflow_ref` against it (ADR-0107; run 44030925121 answered 400 with `Expected workflow
 filenames: release.yml` while the job lived in another file). `verify-release` probes the nine index
-paths independently and stays red while any crate is missing, with a `Crates.io not published`
+paths independently **from a checked-out tree** — the index-path helper is a repository script, so a
+job without a checkout reports every crate Missing (#1105, run 46923906323) — and stays red while any
+crate is missing, with a `Crates.io not published`
 annotation that points at `publish-crates`. That is the intended signal, not a flake. The recovery is
 re-dispatching the same tag (`gh workflow run release.yml -f tag=v<version>`); an **untagged** dispatch
 runs the exchange and the packaging without uploading, which is how to prove the configs.
