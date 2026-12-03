@@ -1532,3 +1532,14 @@ The original failure was a `cancelled` job: 13 registry probes x 8 attempts x 24
 plus an internal deadline under the job timeout converted the same defect into rows naming all nine
 crates. The budget did not fix the verifier — it made the verifier's failure legible, which is what
 pointed at the missing checkout.
+
+## 2026-12-03 — a tag can exist while the gate says no
+
+The auto-release `ship` job created tag `v0.4.1` and dispatched `release.yml`, whose `validate` refused
+because the Pre-Release Gate for the tagged commit was `completed/failure`: `pr-drain-check` had seen an
+open PR (the bookkeeping PR still in flight), and `gate-summary` failed with it. The tag is not the
+release — the gate is re-checked at dispatch time, and the recovery is to drain PRs, rerun the gate's
+failed jobs for that SHA, then re-dispatch the same tag. Deleting or re-creating the tag was
+unnecessary. The first attempt also showed the macOS runner flake again: main CI on the release commit
+was red only because `Build CLI (macos-arm64)` was cancelled; `gh run rerun --failed` cleared it and the
+gate then saw a green CI.
