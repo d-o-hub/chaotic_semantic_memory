@@ -106,6 +106,9 @@ world_state:
                                      #   failure that exposed it, run 46923906323, printed "bash:
                                      #   scripts/crates-io-index-path.sh: No such file or directory"
                                      #   while publish-crates probed the same helper in the same run.
+                                     #   Tagged v0.4.1 (run 47068826111, tag ef8aa911) then exercised
+                                     #   the same path end to end: 14/14 jobs, verify-release success,
+                                     #   nine crates + both npm packages at 0.4.1, 7/7 assets.
   crates_io_publishing_moved_to_oidc_dispatch: true # ADR-0104: publish-crates.yml mints a 30-min token
                                      #   (id-token: write, environment crates.io); no workflow reads
                                      #   secrets.CARGO_REGISTRY_TOKEN any more. Proven locally by

@@ -3181,3 +3181,13 @@ redundant clone and the manifest-lint dead weight (`tokio` in csm-memory/csm-ret
 glue moved under its wasm32 target table). Recovery dispatch 46934516490 (tag `v0.4.0`, `main`
 `69f38c20`) is fully green: 14/14 jobs, `verify-release` success. #1105 closed; #1070 keeps only the
 owner's legacy-token revoke. Verdicts: `plans/PR_ROAST_2026_12_02.md`.
+
+2026-12-03: v0.4.1 shipped through the repaired pipeline. The auto-release `chore(release): v0.4.1`
+(#1111 -> `ef8aa911`) merged on 2026-12-02, but its tag could not ship: main CI on `ef8aa911` was red
+only because `Build CLI (macos-arm64)` had been cancelled by the runner, and the Pre-Release Gate's
+`pr-drain-check` failed on the still-open #1110. Rerunning the cancelled job turned CI green; merging
+#1110 (`34a62f5c`, the GOAP record) cleared the drain check; rerunning the gate's failed jobs and
+re-dispatching `release.yml -f tag=v0.4.1` produced run 47068826111 — fully green, 14/14 jobs, and the
+first tagged release whose `verify-release` probed a checked-out tree. Verified independently outside
+the workflow: nine crates at 0.4.1 on the sparse index, both npm packages at 0.4.1, 7/7 release assets.
+Zero PRs open; the queue is empty; #1070 keeps only the owner's legacy-token revoke.
