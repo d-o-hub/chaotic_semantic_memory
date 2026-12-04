@@ -39,6 +39,20 @@
 # brought up to the current main one at a time and drained - #1042 -> a6dad76b,
 # #1041 -> d7e10e2d, #1043 -> d1ec01bf - and the roast record landed as PR
 # #1044 -> 66195f0f. Zero open PRs afterwards.
+  - name: retry_cancelled_macos_runner_jobs
+    github_issue: 1113
+    preconditions: []
+    effects:
+      ci_auto_retry_covers_runner_cancellation: true
+    cost: 3
+    status: in_progress
+    # Measured 2026-12-02/03: three main push runs failed with every code job green and
+    # only `Build CLI (macos-*)` jobs cancelled with `steps: []` — the runner never picked
+    # the job up (actions/runner#4833; ~15 min acquisition ceiling, not the 45-minute
+    # step budget). The red run holds every workflow_run consumer, including
+    # auto-release's ship, so the next release waits on a manual `gh run rerun --failed`.
+    # The retry is one-shot per run id (no job may carry run_attempt > 1), so a second
+    # flake stays red for a human.
 ```
 
 Dependency reading, so a later session does not re-derive it: #960 -> #954 -> #955 is the

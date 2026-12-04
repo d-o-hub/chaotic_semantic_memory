@@ -1,0 +1,54 @@
+name: CI auto retry
+
+# Reruns the failed jobs of a failed main-push CI run when the only non-success
+# jobs are the hosted-macOS runner flake. Measured 2026-12-02/03 (issue #1113):
+# three main push runs failed with every code job green and only
+# `Build CLI (macos-*)` jobs `cancelled` with `steps: []` — the runner never
+# picked the job up (actions/runner#4833: a queued hosted job is given up on
+# after ~15 minutes of runner acquisition; github/docs#46930: that queue time
+# is not `timeout-minutes`, which is 45 here). A red main holds every
+# `workflow_run` consumer — auto-release's `prepare`/`ship` included — so the
+# next release waited on a manual `gh run rerun --failed`.
+#
+# The decision (and its one-shot guard: a rerun bumps the job's
+# `run_attempt`, and `run_attempt > 1` is refused) lives in
+# `scripts/ci-auto-retry-macos.sh`, which this job only invokes; the fixture
+# `scripts/test-ci-auto-retry-macos.sh` replays it against a stubbed `gh`.
+#
+# `workflow_run` cannot filter on the upstream conclusion (guardrails skill),
+# so the scope filter is the job's `if:` plus the script's own run check: a
+# PR-head run, a foreign repo, a green run or a run with a genuinely failed
+# job is refused with a reason instead of rerun.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: ci-auto-retry-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4.1.7
+        with:
+          # The rerun is an Actions API POST; nothing is pushed here.
+          persist-credentials: false
+      - name: Rerun the cancelled macOS CLI jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: bash scripts/ci-auto-retry-macos.sh "$RUN_ID"

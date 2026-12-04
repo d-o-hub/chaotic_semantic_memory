@@ -253,6 +253,14 @@ echo "==> DuckDB cache repair fixture"
 echo "==> Squash subject fixture"
 "${SCRIPT_DIR}/test-check-squash-subject-length.sh"
 
+# Hosted-macOS runner flake retry (issue #1113). `ci-auto-retry-macos.sh` decides
+# whether a failed main-push CI run is the runner-acquisition flake (every
+# non-success job a cancelled `Build CLI (macos-*)`, no job already retried) and
+# reruns it; the fixture replays the decision against a stubbed `gh` — the
+# rerun POST, the one-shot guard and every out-of-scope refusal.
+echo "==> CI auto-retry fixture"
+"${SCRIPT_DIR}/test-ci-auto-retry-macos.sh"
+
 # PR triage truthfulness (issue #993). `pr-triage.sh` is a read-only operator
 # helper, so no Rust sensor can catch it turning a failed/empty/unknown check
 # query into "all pass". The fixture drives every state and a head change against
