@@ -45,6 +45,11 @@ jobs:
       - name: Merge the oldest labelled Dependabot PR once it is green on main
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # This job has no checkout, and gh falls back to git-remote detection
+          # when it cannot name a repo — every scheduled run died on "failed to
+          # run git: fatal: not a git repository" before any API call. GH_REPO
+          # pins the repo so all gh calls resolve through the API instead.
+          GH_REPO: ${{ github.repository }}
           PR_INPUT: ${{ inputs.pr }}
           # 45 minutes: the slowest required context (mutation-test) is ~40 min
           # from a cold cache, so the wait has to outlast one full run.
