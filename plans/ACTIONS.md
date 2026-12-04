@@ -39,20 +39,13 @@
 # brought up to the current main one at a time and drained - #1042 -> a6dad76b,
 # #1041 -> d7e10e2d, #1043 -> d1ec01bf - and the roast record landed as PR
 # #1044 -> 66195f0f. Zero open PRs afterwards.
-  - name: retry_cancelled_macos_runner_jobs
-    github_issue: 1113
-    preconditions: []
-    effects:
-      ci_auto_retry_covers_runner_cancellation: true
-    cost: 3
-    status: in_progress
-    # Measured 2026-12-02/03: three main push runs failed with every code job green and
-    # only `Build CLI (macos-*)` jobs cancelled with `steps: []` — the runner never picked
-    # the job up (actions/runner#4833; ~15 min acquisition ceiling, not the 45-minute
-    # step budget). The red run holds every workflow_run consumer, including
-    # auto-release's ship, so the next release waits on a manual `gh run rerun --failed`.
-    # The retry is one-shot per run id (no job may carry run_attempt > 1), so a second
-    # flake stays red for a human.
+# Last completed 2026-12-04: retry_cancelled_macos_runner_jobs (#1113),
+# merged as PR #1114 -> c4107b63. scripts/ci-auto-retry-macos.sh plus
+# .github/workflows/ci-auto-retry.yml rerun a main-push run's failed jobs when
+# every non-success job is a cancelled macOS CLI build and no job carries
+# run_attempt > 1 (one retry per run id; a second flake stays red for a human).
+# The effect flag ci_auto_retry_covers_runner_cancellation is true in
+# GOAP_STATE.md. Queue empty again as of 2026-12-04.
 ```
 
 Dependency reading, so a later session does not re-derive it: #960 -> #954 -> #955 is the
@@ -154,3 +147,10 @@ publisher back into `release.yml` (job `publish-crates`) and deletes `publish-cr
 dispatch-and-poll job. Zero crates.io UI edits; an untagged dispatch of `release.yml` is now the config
 sensor. Remaining on #1070: revoke the legacy API token, and flip both crates.io flags once a dispatch
 proves the exchange.
+
+The queue is still empty as of 2026-12-04: the hosted-macOS runner flake (#1113) landed as PR
+#1114 -> `c4107b63` — `scripts/ci-auto-retry-macos.sh` and its `ci-auto-retry.yml` wrapper rerun a
+main-push run's failed jobs when the only non-success jobs are cancelled macOS CLI builds, one shot
+per run id. Its merge red the required `lint` context on its own head because the queue entry was
+retired only afterwards; the reconciliation gate did exactly its job (`STALE: github_issue: #1113
+is CLOSED`).
