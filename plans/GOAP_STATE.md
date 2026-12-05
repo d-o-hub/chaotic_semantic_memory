@@ -48,9 +48,10 @@ world_state:
   product_version: "0.3.9"           # main carries 0.3.9; 0.3.6/0.3.7/0.3.8 are on crates.io
   # `main_head` was removed with ci_all_checks_passed — read it from `git rev-parse
   # --short=8 origin/main` (or the ci-truth line above), never from this file.
-  tests_count: 1244                  # 2026-11-26: `scripts/coverage-report.sh inventory`
-                                     #   (tests/ 551, src/ 287, crates/*/src 373, crates/*/tests 33);
-                                     #   -3 vs 1247: #1075 removed three same-body duplicates.
+  tests_count: 1254                  # 2026-12-05: `scripts/coverage-report.sh inventory`
+                                     #   (tests/ 551, src/ 287, crates/*/src 383, crates/*/tests 33);
+                                     #   +10 unit tests for `persistence_retry` (ADR-0095).
+                                     #   1244 = 1247 - 3: #1075 removed three same-body duplicates.
                                      #   The llm-context gate re-derives this from the tree (#1063),
                                      #   so stored copies cannot rot silently again.
   skills_count: 33                   # find .agents/skills -name SKILL.md | wc -l

@@ -68,3 +68,7 @@ where
         }
     }
 }
+
+#[cfg(all(test, feature = "persistence"))]
+#[path = "persistence_retry_tests.rs"]
+mod tests;
