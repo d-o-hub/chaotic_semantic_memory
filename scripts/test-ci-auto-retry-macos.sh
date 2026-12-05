@@ -14,8 +14,11 @@
 #               (`skipped` jobs are the workflow's own path selection and ignored);
 #   one-shot    a job with `run_attempt > 1` means the flake already survived one
 #               retry, so a second one stays red for a human;
-#   scope       only this repo's own `push` to `main` with `conclusion == failure`
-#               qualifies — PR-head runs, other events and foreign repos do not;
+#   scope       `conclusion == failure` plus either this repo's own `push` to
+#               `main`, or a `pull_request` run whose head lives in this
+#               repository — fork-head PR runs, other events and foreign repos
+#               do not qualify (measured 2026-12-04, PR #1115: 2 of 3 PR-head
+#               runs red'd on the flake and needed manual recovery);
 #   failure     a genuinely failed job (compile error, red step) is never retried.
 #
 # No network: `gh` is stubbed on PATH and answers each endpoint from a fixture
@@ -165,12 +168,34 @@ else
     no "the refusal names the job that failed"
 fi
 
-# ------------------------------------------------------------ scope: not this repo's main push
+# ------------------------------------------------------------ scope: same-repo PR runs qualify
 cat > "${WORK}/run_pr.json" <<'JSON'
 {"status": "completed", "conclusion": "failure", "event": "pull_request",
- "head_branch": "fix/somewhere", "repository": {"full_name": "d-o-hub/chaotic_semantic_memory"}}
+ "head_branch": "fix/somewhere",
+ "repository": {"full_name": "d-o-hub/chaotic_semantic_memory"},
+ "head_repository": {"full_name": "d-o-hub/chaotic_semantic_memory"}}
 JSON
-GH_RUN_FILE="${WORK}/run_pr.json" run_case "a PR-head run is out of scope" 1
+GH_RUN_FILE="${WORK}/run_pr.json" run_case "a same-repo PR-head run is retried" 0
+if rerun_recorded; then
+    ok "the same-repo PR run's failed jobs were rerun"
+else
+    no "the same-repo PR run's failed jobs were rerun"
+fi
+
+# ------------------------------------------------------------ scope: not this repo's main push
+cat > "${WORK}/run_fork.json" <<'JSON'
+{"status": "completed", "conclusion": "failure", "event": "pull_request",
+ "head_branch": "fix/somewhere",
+ "repository": {"full_name": "d-o-hub/chaotic_semantic_memory"},
+ "head_repository": {"full_name": "someone/else"}}
+JSON
+GH_RUN_FILE="${WORK}/run_fork.json" run_case "a fork-head PR run is out of scope" 1
+
+cat > "${WORK}/run_push_branch.json" <<'JSON'
+{"status": "completed", "conclusion": "failure", "event": "push",
+ "head_branch": "feature/elsewhere", "repository": {"full_name": "d-o-hub/chaotic_semantic_memory"}}
+JSON
+GH_RUN_FILE="${WORK}/run_push_branch.json" run_case "a push to a non-main branch is out of scope" 1
 
 cat > "${WORK}/run_success.json" <<'JSON'
 {"status": "completed", "conclusion": "success", "event": "push",
@@ -217,9 +242,10 @@ checks = []
 triggers = (wr.get('workflows') == ['CI'] and 'completed' in (wr.get('types') or []))
 checks.append(('triggers on CI completion', triggers))
 gate = str(job.get('if', ''))
-checks.append(("the job filters to this repo's own failed main-push CI",
+checks.append(("the job filters to this repo's own failed main-push or same-repo PR CI",
                "conclusion == 'failure'" in gate and "event == 'push'" in gate
                and "head_branch == 'main'" in gate
+               and "event == 'pull_request'" in gate
                and "head_repository.full_name == github.repository" in gate))
 checkouts = [s for s in steps if str(s.get('uses', '')).startswith('actions/checkout@')]
 checks.append(('the job checks out the script it runs', len(checkouts) == 1))
