@@ -63,6 +63,9 @@ description: "Implement or refactor Rust in this repository. Use when writing ne
   export/import API need `NamedTempFile::new_in(".")`. Hard-coded `/tmp/*` also dies with `EDQUOT` on a
   quota-capped tmpfs, which fails while testing nothing.
 - **When adding a new workspace crate scope**, also add it to `commitlint.config.cjs` scope-enum.
+- **Newly added `unsafe` is an expected Codacy finding** even under the workspace's
+  `unsafe_code = "allow"`: Codacy runs its own patterns, not rustc lints. Check the
+  check-run annotations before triaging — see the `codacy` skill.
 - Preserve rationale comments; extract a child module rather than stripping comments to satisfy the LOC limit.
 
 ## When Adding a New Module
