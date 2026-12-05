@@ -51,6 +51,23 @@ codacy-analysis init --default
 codacy-analysis analyze --pr --output-format json
 ```
 
+## Newly Added Unsafe Is an Expected Codacy Finding (issue #1108)
+
+Codacy's Rust security pattern reports every **newly added** unsafe expression as a high
+issue with an `ACTION_REQUIRED` check — even when the crate or module already carries
+`unsafe_code = "allow"`. Codacy runs its own patterns; `cargo clippy`, the workspace
+`unsafe_code = "allow"` (`Cargo.toml` SIMD carve-out) and `harness-check.sh` say nothing
+about it. Check the annotations **before** triaging:
+
+```bash
+gh api repos/{owner}/{repo}/check-runs/<check-run-id>/annotations
+```
+
+Existing suppressions stay as they are: `.codacy.yml` excludes the justified SIMD/unsafe
+hot paths up front, and per-finding suppressions keep using the numeric `resultDataId`
+with a real `--ignore-reason`. Inspect first — an unsafe addition outside the excluded
+paths may be a real finding rather than a false positive.
+
 ## Tool Support Matrix
 
 | Tool | Focus | Local Support |
