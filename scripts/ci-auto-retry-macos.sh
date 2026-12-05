@@ -13,10 +13,17 @@
 # `workflow_run` consumer, including auto-release's `ship`, so the next release
 # waited on a manual `gh run rerun --failed`.
 #
+# Measured 2026-12-04 (PR #1115): 2 of 3 PR-head CI runs red'd on the same
+# flake (macos-x64, then macos-arm64, each `cancelled` with `steps: []`), and
+# each needed a manual recovery, so the scope now also covers pull_request
+# runs whose head lives in this repository. Fork heads stay refused:
+# auto-retrying a foreign head stretches the trust boundary this script draws.
+#
 # Qualification (ALL must hold; anything else exits 1 with a reason and reruns
 # nothing):
-#   - the run is this repository's own `push` to `main`, `completed/failure`
-#     (PR-head runs, foreign repos and every other event are refused);
+#   - the run is `completed/failure` and either this repository's own `push` to
+#     `main`, or a `pull_request` run whose head lives in this repository
+#     (fork-head PR runs, foreign repos and every other event are refused);
 #   - every non-success job is a `Build CLI (macos-*)` job with conclusion
 #     `cancelled` — the flake signature. A real failure never matches, and the
 #     workflow's own `skipped` jobs (path selection) are ignored;
@@ -69,13 +76,15 @@ run_doc="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}" 2>&1)" || {
 # (caught by this script's own fixture, not by review).
 verdict="$(jq -e '
     (.status == "completed" and .conclusion == "failure")
-    and (.event == "push")
-    and (.head_branch == "main")
+    and (
+        (.event == "push" and .head_branch == "main")
+        or (.event == "pull_request" and .head_repository.full_name == $repo)
+    )
     and (.repository.full_name == $repo)
 ' --arg repo "${REPO}" <<< "${run_doc}")" || verdict="no"
 
 if [[ "${verdict}" != "true" ]]; then
-    echo "run ${RUN_ID}: not a failed main-push CI run of ${REPO}; no rerun"
+    echo "run ${RUN_ID}: not a failed main-push or same-repo PR CI run of ${REPO}; no rerun"
     exit 1
 fi
 
