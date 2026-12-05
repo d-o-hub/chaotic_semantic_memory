@@ -153,10 +153,10 @@ world_state:
   wave_32_roadmap: "plans/GOAP_AUDIT_2026_07_14.md"
   wave_33_status: complete           # 2026-10-20 per GOALS.md wave_33_goals (verified 2026-11-25); the
                                      #   follow-up audit wave merged 2026-10-30 (audit_followup_wave_merged).
-  queued_actions_count: 1            # 2026-12-04: retry_cancelled_macos_runner_jobs in progress (issue
-                                     #   #1113). 2026-11-25: queue empty; the 2026-11-25 audit backlog is tracked as
-                                     #   open issues #1062-#1070 (issue-first rule: an action enters this
-                                     #   queue only when work on it starts).
+  queued_actions_count: 0            # 2026-12-04: queue empty; retry_cancelled_macos_runner_jobs landed
+                                     #   as PR #1114 -> c4107b63 and issue #1113 is closed. The 2026-11-25 audit
+                                     #   backlog is tracked as open issues #1062-#1070 (issue-first rule: an
+                                     #   action enters this queue only when work on it starts).
   # ── Open work (flags currently false — the real backlog) ──────
   deferred_namespace_isolation: false             # ADR-0026 multi-tenancy (trigger: user demand)
   deferred_phase2_optimizations: false            # ADR-0024 (trigger: >200k concepts + latency issues)
@@ -175,6 +175,11 @@ world_state:
   mcp_transport_is_current_protocol: true        # ADR-0101: Streamable HTTP; Host/Origin/token policy
   otlp_export_is_bounded_and_observable: true    # ADR-0102: bounded batch processor; flush reports failure
   fuzz_short_runs_on_pr: true                    # fuzz.yml fuzz-short: 30s on changed targets
+  ci_auto_retry_covers_runner_cancellation: true   # #1113/#1114 (2026-12-04): ci-auto-retry.yml reruns a
+                                     #   main-push run's failed jobs when every non-success job is a
+                                     #   cancelled macOS CLI build (actions/runner#4833 acquisition
+                                     #   flake) and no job carries run_attempt > 1 — one retry per run
+                                     #   id; a second flake stays red for a human.
   fuzz_scheduled_full_runs: true                 # weekly cron Sun 03:00 UTC; first green 2026-09-13
   duckdb_companion_published: true               # csm-duckdb 0.3.8 first-published (owner d-o-hub)
   bhvec_xor_simd_measured_slower: true           # #808 closed no-impact: 113.3 ns vs 89.5 ns scalar
@@ -330,21 +335,18 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: verify_release_checkout_and_budget_1105   # 2026-12-02.
-                               #   v0.4.0's release run (46761220163) reported verify-release
-                               #   `cancelled`: every crates.io probe shells out to
-                               #   scripts/crates-io-index-path.sh, which the job never checked out,
-                               #   and 9 probes x 245 s of backoff outlived the 20-minute cap.
-                               #   #1106 -> a6b27e07 bounds each registry request and stops the retry
-                               #   loop at a 900 s deadline with named `Unverified` rows; #1109 ->
-                               #   7e846834 adds the checkout and a fixture self-control that removes it
-                               #   from a parsed copy. Before either could merge, Rust 1.100 (the
-                               #   unpinned nix flake resolved a newer stable between two runs on the
-                               #   same commit) reddened the required `lint` context: #1107 -> 47c89c78
-                               #   removed one redundant clone and the manifest-lint dead weight
-                               #   (csm-memory/csm-retrieval `tokio`, csm-wasm's wasm glue moved under
-                               #   the wasm32 target table). Recovery dispatch 46934516490 (tag
-                               #   v0.4.0, main 69f38c20) is fully green: 14/14 jobs, verify-release
-                               #   success. #1105 closed; #1070 keeps only the owner's legacy-token
-                               #   revoke. Zero PRs open.
-                               #   Verdicts: plans/PR_ROAST_2026_12_02.md.
+  action_last_completed: retry_cancelled_macos_runner_jobs   # 2026-12-04.
+                               #   Three main push runs (2026-12-02/03: b5d19056, ef8aa911, b7d71127)
+                               #   failed with every code job green and only `Build CLI (macos-*)`
+                               #   cancelled with `steps: []` — the hosted runner never picked the job
+                               #   up (actions/runner#4833; ~15 min acquisition ceiling, not the
+                               #   45-minute step budget). #1114 -> c4107b63 added
+                               #   scripts/ci-auto-retry-macos.sh + ci-auto-retry.yml: rerun the
+                               #   failed jobs only when every non-success job is a cancelled macOS
+                               #   CLI build and no job carries run_attempt > 1 (one shot per run
+                               #   id); fixture scripts/test-ci-auto-retry-macos.sh, 18 cases. The
+                               #   merge red its own required `lint` head — the queue entry outlived
+                               #   the closed issue and the reconciliation gate flagged it STALE;
+                               #   retired here in the same shape the gate's Fix line prescribes.
+                               #   #1113 closed; #1070 keeps only the owner's legacy-token revoke.
+                               #   Zero PRs open.

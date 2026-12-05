@@ -3191,3 +3191,13 @@ re-dispatching `release.yml -f tag=v0.4.1` produced run 47068826111 — fully gr
 first tagged release whose `verify-release` probed a checked-out tree. Verified independently outside
 the workflow: nine crates at 0.4.1 on the sparse index, both npm packages at 0.4.1, 7/7 release assets.
 Zero PRs open; the queue is empty; #1070 keeps only the owner's legacy-token revoke.
+
+2026-12-04: main's required `lint` context went red on the merge head of #1114: the PR closed #1113,
+but its GOAP queue entry `retry_cancelled_macos_runner_jobs` stayed queued, and
+`check-goap-queue-issues.sh` flagged the closed issue STALE on the merged commit. The entry was
+retired per the gate's own Fix line (removed from `plans/ACTIONS.md`,
+`action_last_completed: retry_cancelled_macos_runner_jobs` set exactly once, `queued_actions_count: 0`),
+and the landed effect is recorded as `ci_auto_retry_covers_runner_cancellation: true`. Separately,
+`dependabot-auto-merge.yml` had never once run green: the job has no checkout and no `GH_REPO`, so the
+first `gh` call died on `failed to run git: fatal: not a git repository` on every schedule tick;
+`GH_REPO: ${{ github.repository }}` now pins repo resolution to the API. Zero PRs open.

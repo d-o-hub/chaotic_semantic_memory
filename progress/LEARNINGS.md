@@ -1543,3 +1543,17 @@ failed jobs for that SHA, then re-dispatch the same tag. Deleting or re-creating
 unnecessary. The first attempt also showed the macOS runner flake again: main CI on the release commit
 was red only because `Build CLI (macos-arm64)` was cancelled; `gh run rerun --failed` cleared it and the
 gate then saw a green CI.
+
+## 2026-12-04 — a PR that closes its issue still owes the queue retirement
+
+#1114 did the engineering right and the bookkeeping never happened: the merged head red the
+required `lint` context because `plans/ACTIONS.md` still queued an action whose `github_issue` was
+closed. The reconciliation gate caught it exactly as designed — the lesson is process, not detection.
+When a change closes a tracked issue, the same PR must remove the queue entry and set
+`action_last_completed` (exactly once) plus `queued_actions_count`; a follow-up commit cannot make
+the merged head green again, only the next one.
+
+The second defect was environmental: a workflow job that runs `gh` without a checkout and without
+`GH_REPO` never reaches the API — gh falls back to git-remote detection and dies on `failed to run
+git` in the runner's bare workspace. `GH_REPO: ${{ github.repository }}` is the one-line cure for
+checkout-less gh automation.
