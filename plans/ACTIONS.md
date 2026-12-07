@@ -39,6 +39,19 @@
 # brought up to the current main one at a time and drained - #1042 -> a6dad76b,
 # #1041 -> d7e10e2d, #1043 -> d1ec01bf - and the roast record landed as PR
 # #1044 -> 66195f0f. Zero open PRs afterwards.
+# Last completed 2026-12-07: adopt_do_harness_cleanup_for_worktree_hygiene (#1121),
+# merged as PR #1123. plans/invariants.json makes this repo a harness root, and
+# scripts/worktree-hygiene.sh replaces AGENTS rule 12's manual `git worktree remove
+# --force` dance with the hub's `do-harness cleanup` — a pass per invocation
+# (--worktrees, then --orphans), a merged PR whose headRefOid equals the worktree
+# HEAD as the squash-merge proof `git branch --merged` cannot see, identity-guarded
+# orphans, and a rescue pack written before any delete. Dry run by default and it
+# writes nothing (the rescue dir is created only under --apply); fixture
+# scripts/test-worktree-hygiene.sh, 18 cases, wired into scripts/validate.sh.
+# The effect flag worktree_hygiene_reclaimed_through_the_cli is true in
+# GOAP_STATE.md. The action was retired here in the same PR that closed #1121:
+# leaving an in_progress entry behind a `Fixes #<id>` line is exactly how #1114
+# redded the required `lint` context on its own merge head.
 # Last completed 2026-12-04: retry_cancelled_macos_runner_jobs (#1113),
 # merged as PR #1114 -> c4107b63. scripts/ci-auto-retry-macos.sh plus
 # .github/workflows/ci-auto-retry.yml rerun a main-push run's failed jobs when

@@ -87,10 +87,14 @@ reading their reports; every catch came from re-deriving state. Rules:
 6. **Remove the worktree when its dispatch is done — all of them after a merge.** A
    worktree keeps its own `target/`: sixteen stale ones measured 13G (one alone), and
    they fill the disk mid-gate — `validate.sh` died writing `.git/lint-cache` with 149G
-   apparently free. Order: save residue (`git -C <wt> diff > attic/<name>.patch`), then
-   `git worktree remove --force <wt>` and `git worktree prune`, then verify
-   `git worktree list` shows only the main tree. **Keep the local branches** — a
-   squash-merged branch's pre-squash commits exist nowhere else. Read the saved patch
+   apparently free. The manual order (save residue → `git worktree remove --force` →
+   prune → verify) is retired: **`scripts/worktree-hygiene.sh`** (issue #1121) drives the
+   do-harness CLI's `cleanup --worktrees --orphans`, which reclaims only provably-landed
+   or registry-orphaned checkouts — the merge proof is a PR whose `headRefOid` equals the
+   worktree HEAD (`git branch --merged` cannot see a squash merge), dirty/symlinked/in-use
+   trees are refused, and `--rescue` writes provenance plus a git bundle *before* any
+   delete. Dry run by default; `--apply` acts. **Keep the local branches** — a
+   squash-merged branch's pre-squash commits exist nowhere else. Read the rescue pack
    before calling residue worthless: most of it here was already-landed work (the
    SIGTERM wiring that became #836, the queue gate that became #851). Timing is
    `AGENTS.md` rule 12.
