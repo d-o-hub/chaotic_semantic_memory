@@ -39,6 +39,20 @@
 # brought up to the current main one at a time and drained - #1042 -> a6dad76b,
 # #1041 -> d7e10e2d, #1043 -> d1ec01bf - and the roast record landed as PR
 # #1044 -> 66195f0f. Zero open PRs afterwards.
+  - name: adopt_do_harness_cleanup_for_worktree_hygiene
+    github_issue: 1121
+    preconditions: []
+    effects:
+      worktree_hygiene_reclaimed_through_the_cli: true
+    cost: 3
+    status: in_progress
+    # Measured 2026-12-04/05: the hub's worktrees/ held 26 stale checkouts (~58G) and
+    # AGENTS rule 12's manual bash dance (patch, remove --force, prune, verify) proves
+    # nothing — not that residue was saved, not that the work landed. The hub's own
+    # `do-harness cleanup` (v0.8.0) does both: merged-PR headRefOid evidence for the
+    # squash case, identity-guarded --orphans, --rescue bundles before any delete,
+    # dry run by default. This repo needed the harness root (plans/invariants.json)
+    # and an operator wrapper (scripts/worktree-hygiene.sh) with a fixture.
 # Last completed 2026-12-04: retry_cancelled_macos_runner_jobs (#1113),
 # merged as PR #1114 -> c4107b63. scripts/ci-auto-retry-macos.sh plus
 # .github/workflows/ci-auto-retry.yml rerun a main-push run's failed jobs when

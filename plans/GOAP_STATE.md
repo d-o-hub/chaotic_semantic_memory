@@ -154,7 +154,8 @@ world_state:
   wave_32_roadmap: "plans/GOAP_AUDIT_2026_07_14.md"
   wave_33_status: complete           # 2026-10-20 per GOALS.md wave_33_goals (verified 2026-11-25); the
                                      #   follow-up audit wave merged 2026-10-30 (audit_followup_wave_merged).
-  queued_actions_count: 0            # 2026-12-04: queue empty; retry_cancelled_macos_runner_jobs landed
+  queued_actions_count: 1            # 2026-12-07: adopt_do_harness_cleanup_for_worktree_hygiene in progress (issue
+                                     #   #1121). 2026-12-04: retry_cancelled_macos_runner_jobs landed
                                      #   as PR #1114 -> c4107b63 and issue #1113 is closed. The 2026-11-25 audit
                                      #   backlog is tracked as open issues #1062-#1070 (issue-first rule: an
                                      #   action enters this queue only when work on it starts).

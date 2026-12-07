@@ -273,6 +273,18 @@ else
   exit 1
 fi
 
+# Worktree-hygiene wrapper (issue #1121). Operator tooling, so no CI job runs it:
+# the fixture is the only thing keeping its contract honest — dry run by
+# default, `--apply` the only destructive passthrough, dated rescue directory,
+# hub worktrees scanned by default, fail-closed on a missing CLI.
+if [[ -x "${SCRIPT_DIR}/test-worktree-hygiene.sh" ]]; then
+  echo "==> Worktree hygiene fixture (dry run by default; the CLI is fail-closed)"
+  "${SCRIPT_DIR}/test-worktree-hygiene.sh"
+else
+  echo "Error: scripts/test-worktree-hygiene.sh missing or not executable" >&2
+  exit 1
+fi
+
 LOC=$(grep -cE '^\s*(pub |fn |struct |enum |trait |impl )' llms-full.txt || true)
 echo "Public API surface: $LOC symbols"
 

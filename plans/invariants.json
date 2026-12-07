@@ -1,0 +1,86 @@
+[
+  {
+    "invariant": "Maximum 500 LOC per Rust source file in src/ and crates/; extract a child module rather than stripping comments when nearing the limit",
+    "rationale": "Bounds per-file complexity so any slice stays reviewable and the mutation gate stays scoped",
+    "sensor": "scripts/validate.sh",
+    "category": "architecture"
+  },
+  {
+    "invariant": "Reservoir spectral radius stays within [0.9, 1.1]; contract tests fail closed outside the band",
+    "rationale": "The hyperdimensional reservoir is the core signal; drift outside the band silently degrades every downstream retrieval",
+    "sensor": "scripts/validate.sh",
+    "category": "safety"
+  },
+  {
+    "invariant": "Test-to-source ratio stays at or above 90 percent, and state-file counters are re-derived from the tree, never copied",
+    "rationale": "Two stored copies agreeing is never evidence; scripts/coverage-report.sh inventory is the only counter source",
+    "sensor": "scripts/coverage-report.sh",
+    "category": "verification"
+  },
+  {
+    "invariant": "Deterministic gates: scripts/validate.sh and scripts/harness-check.sh all are mandatory before any push; on a fresh checkout install hooks first",
+    "rationale": "Every check must be reproducible by a command, not by an agent's judgement",
+    "sensor": "scripts/harness-check.sh",
+    "category": "verification"
+  },
+  {
+    "invariant": "Never push directly to main: branch, commit, PR, green CI on the exact head, squash-merge one PR at a time",
+    "rationale": "A green run on a stale head never tested the tree that would land; the branch ruleset enforces what the workflow cannot",
+    "sensor": "scripts/goap-orchestrator.sh",
+    "category": "workflow"
+  },
+  {
+    "invariant": "CI truth is derived per head (scripts/goap-orchestrator.sh status) and never stored in plans; a green run on an older head is unverified, not true",
+    "rationale": "Stored ci_all_checks_passed/main_head pairs certified a run three heads back while main was red",
+    "sensor": "scripts/goap-orchestrator.sh",
+    "category": "workflow"
+  },
+  {
+    "invariant": "Every GitHub PR and issue is roasted before it is implemented or merged; CI green is necessary, not sufficient",
+    "rationale": "Zero-delta and wrong diffs are closed as no-ops; correct-but-unmeasured changes stay open with an evidence request",
+    "sensor": "scripts/pr-triage.sh",
+    "category": "workflow"
+  },
+  {
+    "invariant": "Conventional commits with scopes from commitlint.config.cjs; the squash subject is measured before merge, not assumed from the title",
+    "rationale": "Machine-parseable history drives the release derivation; an untyped merge commit reds the commitlint context",
+    "sensor": "scripts/check-squash-subject-length.sh",
+    "category": "workflow"
+  },
+  {
+    "invariant": "ADR parity: every architecture-impacting change has an ADR and the registry matches the tree",
+    "rationale": "The decision record is the contract later sessions inherit; drift silently invalidates the plans",
+    "sensor": "scripts/check-adr-parity.sh",
+    "category": "architecture"
+  },
+  {
+    "invariant": "Worktree hygiene is reclaimed through the do-harness CLI cleanup (merged-work evidence, dirty checkouts refused, rescue before delete), never by hand",
+    "rationale": "Stale worktrees each carry their own target tree and filled the disk mid-gate; the CLI proves landed work before reclaiming",
+    "sensor": "scripts/worktree-hygiene.sh",
+    "category": "workflow"
+  },
+  {
+    "invariant": "Cross-target compilation: any change to a cfg-gated module or its callers passes cargo check --target wasm32-unknown-unknown -p csm-wasm",
+    "rationale": "Native clippy/test never compiles the WASM half, so the native gate cannot see one-sided drift",
+    "sensor": "scripts/validate.sh",
+    "category": "verification"
+  },
+  {
+    "invariant": "Perf claims require Criterion numbers in the PR body, and the cited benchmark must exercise the changed code path",
+    "rationale": "The gate reads presence and shape only; a bench can time a branch the diff never touches",
+    "sensor": "scripts/validate.sh",
+    "category": "verification"
+  },
+  {
+    "invariant": "Direct struct construction over Default::default(); map_or/is_some_and over map/unwrap_or; no unwrap/expect/panic in library code without justification",
+    "rationale": "DeepSource parity: the lint policy is the contract, not a style preference",
+    "sensor": "scripts/validate.sh",
+    "category": "errors"
+  },
+  {
+    "invariant": "The GOAP queue reconciles against the tracker every gate run: queued actions carry an open github_issue, and action_last_completed appears exactly once as the last key",
+    "rationale": "Queue drift claimed finished work as live three times in one morning before the gate existed",
+    "sensor": "scripts/check-goap-queue-issues.sh",
+    "category": "workflow"
+  }
+]
