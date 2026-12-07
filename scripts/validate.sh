@@ -261,6 +261,14 @@ echo "==> Squash subject fixture"
 echo "==> CI auto-retry fixture"
 "${SCRIPT_DIR}/test-ci-auto-retry-macos.sh"
 
+# Main-head CI coverage (issue #1126). A dropped push event leaves `main`'s head
+# with no CI run, which no `workflow_run` trigger can see. The fixture replays the
+# decision against a stubbed `gh`: covered, recovered, the measured 2026-12-07
+# shape (retry + dynamic CodeQL runs, no `CI`), the path/event/branch filters, and
+# every fail-closed refusal that must not dispatch.
+echo "==> Main-head CI coverage fixture"
+"${SCRIPT_DIR}/test-ci-main-head-coverage.sh"
+
 # PR triage truthfulness (issue #993). `pr-triage.sh` is a read-only operator
 # helper, so no Rust sensor can catch it turning a failed/empty/unknown check
 # query into "all pass". The fixture drives every state and a head change against

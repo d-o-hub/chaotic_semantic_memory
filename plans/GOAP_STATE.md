@@ -154,7 +154,10 @@ world_state:
   wave_32_roadmap: "plans/GOAP_AUDIT_2026_07_14.md"
   wave_33_status: complete           # 2026-10-20 per GOALS.md wave_33_goals (verified 2026-11-25); the
                                      #   follow-up audit wave merged 2026-10-30 (audit_followup_wave_merged).
-  queued_actions_count: 0            # 2026-12-07: adopt_do_harness_cleanup_for_worktree_hygiene landed as PR
+  queued_actions_count: 1            # 2026-12-07: cover_main_head_ci_runs (issue #1126) in progress — a
+                                     #   dropped push event left main's head e82948c7 with no ci.yml run and
+                                     #   nothing could notice or recover.
+                                     #   2026-12-07: adopt_do_harness_cleanup_for_worktree_hygiene landed as PR
                                      #   #1123 and its action was retired here — an in_progress entry left
                                      #   behind a `Fixes #1121` line is what redded `lint` on #1114's own
                                      #   merge head. 2026-12-04: retry_cancelled_macos_runner_jobs landed
