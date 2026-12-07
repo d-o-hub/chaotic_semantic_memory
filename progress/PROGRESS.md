@@ -3201,3 +3201,19 @@ and the landed effect is recorded as `ci_auto_retry_covers_runner_cancellation: 
 `dependabot-auto-merge.yml` had never once run green: the job has no checkout and no `GH_REPO`, so the
 first `gh` call died on `failed to run git: fatal: not a git repository` on every schedule tick;
 `GH_REPO: ${{ github.repository }}` now pins repo resolution to the API. Zero PRs open.
+
+2026-12-07: worktree reclamation moved from prose to the hub's own CLI. #1123 makes this repository a
+harness root (`plans/invariants.json`, 14 invariants with real sensor paths) and replaces AGENTS rule 12's
+manual order with `scripts/worktree-hygiene.sh`, which drives `do-harness cleanup` one pass per invocation
+(`--worktrees`, then `--orphans`): a merged PR whose `headRefOid` equals the worktree HEAD is the
+squash-merge proof `git branch --merged` cannot see, orphans are identity-guarded, and a rescue pack is
+written before any delete. Measured on this root: no linked worktrees and no orphans; the hub's four
+remaining checkouts (15G) are `do-harness`'s own and stay refused by the identity guard, so the change is
+process rather than disk and is recorded that way. Two defects were fixed before merge: the wrapper
+created its dated rescue directory even on a dry run (it now creates it only under `--apply`; the CLI
+needs no pre-existing directory), and the PR queued its own action as `in_progress` behind `Fixes #1121`
+— the exact shape that redded `lint` on #1114's merge head — so the action was retired in the same PR.
+The fixture grew to 18 cases. Separately, `main`'s merge head `e82948c7` got no `ci.yml` run at all
+(only CodeQL): a dropped push event, invisible to `ci-auto-retry` (it reruns failed jobs of an existing
+run) and unrecoverable because `ci.yml` has no `workflow_dispatch`. Filed as #1126 with the measured run
+inventory, and roasted as the next action.

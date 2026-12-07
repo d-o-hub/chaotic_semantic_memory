@@ -154,7 +154,10 @@ world_state:
   wave_32_roadmap: "plans/GOAP_AUDIT_2026_07_14.md"
   wave_33_status: complete           # 2026-10-20 per GOALS.md wave_33_goals (verified 2026-11-25); the
                                      #   follow-up audit wave merged 2026-10-30 (audit_followup_wave_merged).
-  queued_actions_count: 0            # 2026-12-04: queue empty; retry_cancelled_macos_runner_jobs landed
+  queued_actions_count: 0            # 2026-12-07: adopt_do_harness_cleanup_for_worktree_hygiene landed as PR
+                                     #   #1123 and its action was retired here — an in_progress entry left
+                                     #   behind a `Fixes #1121` line is what redded `lint` on #1114's own
+                                     #   merge head. 2026-12-04: retry_cancelled_macos_runner_jobs landed
                                      #   as PR #1114 -> c4107b63 and issue #1113 is closed. The 2026-11-25 audit
                                      #   backlog is tracked as open issues #1062-#1070 (issue-first rule: an
                                      #   action enters this queue only when work on it starts).
@@ -181,6 +184,14 @@ world_state:
                                      #   cancelled macOS CLI build (actions/runner#4833 acquisition
                                      #   flake) and no job carries run_attempt > 1 — one retry per run
                                      #   id; a second flake stays red for a human.
+  worktree_hygiene_reclaimed_through_the_cli: true   # #1121/#1123 (2026-12-07): scripts/worktree-hygiene.sh
+                                     #   drives the hub's `do-harness cleanup` (one pass per invocation:
+                                     #   --worktrees, then --orphans) instead of the manual
+                                     #   `git worktree remove --force` dance; a merged PR whose headRefOid
+                                     #   equals the worktree HEAD is the squash-merge proof
+                                     #   `git branch --merged` cannot see, orphans are identity-guarded, a
+                                     #   rescue pack is written before any delete, and a dry run writes
+                                     #   nothing. plans/invariants.json is the harness-root record.
   fuzz_scheduled_full_runs: true                 # weekly cron Sun 03:00 UTC; first green 2026-09-13
   duckdb_companion_published: true               # csm-duckdb 0.3.8 first-published (owner d-o-hub)
   bhvec_xor_simd_measured_slower: true           # #808 closed no-impact: 113.3 ns vs 89.5 ns scalar
@@ -336,18 +347,26 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: retry_cancelled_macos_runner_jobs   # 2026-12-04.
+  action_last_completed: adopt_do_harness_cleanup_for_worktree_hygiene   # 2026-12-07.
+                               #   AGENTS rule 12's manual order (patch residue -> `git worktree remove
+                               #   --force` -> prune -> verify) proved nothing: not that residue was
+                               #   saved, not that the work landed. Measured 2026-12-04/05: the hub's
+                               #   worktrees/ held 26 stale checkouts (~58G); its four remaining 15G
+                               #   checkouts are do-harness's own and are still refused by the identity
+                               #   guard, so this change is process, not disk (recorded rather than
+                               #   claimed). #1123 added plans/invariants.json (the harness-root record)
+                               #   plus scripts/worktree-hygiene.sh: one `do-harness cleanup` pass per
+                               #   invocation (--worktrees, then --orphans), merged-PR headRefOid proof
+                               #   for the squash case, identity-guarded orphans, rescue pack before any
+                               #   delete, dry run by default that writes nothing. Fixture
+                               #   scripts/test-worktree-hygiene.sh, 18 cases, wired into validate.sh.
+                               #   #1121 closed by the same PR that retired this entry; #1070 keeps only
+                               #   the owner's legacy-token revoke.
+                               #   Prior: retry_cancelled_macos_runner_jobs (#1114 -> c4107b63,
+                               #   2026-12-04) — ci-auto-retry.yml reruns a main-push run whose only
+                               #   non-success jobs are cancelled macOS CLI builds, one retry per run id.
                                #   Three main push runs (2026-12-02/03: b5d19056, ef8aa911, b7d71127)
                                #   failed with every code job green and only `Build CLI (macos-*)`
                                #   cancelled with `steps: []` — the hosted runner never picked the job
                                #   up (actions/runner#4833; ~15 min acquisition ceiling, not the
-                               #   45-minute step budget). #1114 -> c4107b63 added
-                               #   scripts/ci-auto-retry-macos.sh + ci-auto-retry.yml: rerun the
-                               #   failed jobs only when every non-success job is a cancelled macOS
-                               #   CLI build and no job carries run_attempt > 1 (one shot per run
-                               #   id); fixture scripts/test-ci-auto-retry-macos.sh, 18 cases. The
-                               #   merge red its own required `lint` head — the queue entry outlived
-                               #   the closed issue and the reconciliation gate flagged it STALE;
-                               #   retired here in the same shape the gate's Fix line prescribes.
-                               #   #1113 closed; #1070 keeps only the owner's legacy-token revoke.
-                               #   Zero PRs open.
+                               #   45-minute step budget). #1113 closed.
