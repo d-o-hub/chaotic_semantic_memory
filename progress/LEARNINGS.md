@@ -1557,3 +1557,19 @@ The second defect was environmental: a workflow job that runs `gh` without a che
 `GH_REPO` never reaches the API — gh falls back to git-remote detection and dies on `failed to run
 git` in the runner's bare workspace. `GH_REPO: ${{ github.repository }}` is the one-line cure for
 checkout-less gh automation.
+
+## 2026-12-07 — a gate that is green on the PR can be red on the merge commit
+
+The GOAP queue gate reads the GitHub tracker, so its verdict depends on an issue state the PR head
+cannot show: `plans/ACTIONS.md` carrying an `in_progress` action whose `github_issue` is closed was
+green on every push (#1121 open) and would have been STALE the moment `Fixes #1121` closed it — the
+#1114 failure, one week later, in the same file. A PR that closes an issue must retire its queue entry
+and set `action_last_completed` in the same diff; "the bookkeeping goes in the follow-up" is a statement
+about the next merge, not this one. The cheap check is to read the gate's own conditions and ask which
+input the merge changes.
+
+The second lesson is about dry runs: a wrapper whose `--apply` gate is correct can still write. Creating
+the rescue directory before the CLI passes left an empty sibling of the repo behind on a run that
+reported "nothing to reclaim" — a verdict with a side effect. Create output paths inside the acting
+branch, and pin both halves in the fixture at a path the fixture owns (a dated real rescue directory can
+hold a real pack, so never `rm -rf` it to reset a test).
