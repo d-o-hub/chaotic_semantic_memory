@@ -13,6 +13,12 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUBJECT="${SCRIPT_DIR}/worktree-hygiene.sh"
+# The wrapper derives every default from its own location, so the fixture must
+# too: the 2026-12-07 lint run caught this fixture asserting a hardcoded
+# /home/do/... path that exists on no other checkout — the same
+# assume-the-developer's-workspace fault the missing-checkout lesson names.
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+HUB_ROOT="$(cd "${REPO_ROOT}/.." && pwd)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
 
@@ -91,21 +97,37 @@ assert_two_passes() { # assert_two_passes <label> <expect-apply yes|no>
         no "${label}: the worktrees pass must name its report format"
         return 1
     fi
-    ok "${label}: two passes, rescue on both, apply=${expect_apply}"
+    ok "${label}: two passes, --rescue on the orphans pass only, apply=${expect_apply}"
 }
 
 echo "== the default run is a dry run with rescue and scan roots =="
 run_case "default run" 0
 TODAY="$(date +%F)"
-if [[ "$(args_line)" == *"--rescue /home/do/git/d-o-hub/worktree-rescue-${TODAY}"* ]]; then
-    ok "the rescue directory is dated"
+EXPECTED_RESCUE="${HUB_ROOT}/worktree-rescue-${TODAY}"
+if [[ "$(args_line)" == *"--rescue ${EXPECTED_RESCUE}"* ]]; then
+    ok "the rescue directory is the dated sibling of the repo"
 else
     no "the rescue directory is not the dated default: $(args_line)"
 fi
 assert_two_passes "the default run" no
-if [[ -d "/home/do/git/d-o-hub/worktree-rescue-${TODAY}" ]]; then
+# The hub worktrees dir is scanned *when it exists* — a fresh CI checkout has
+# no sibling worktrees dir, and the wrapper must then invent no scan root.
+if [[ -d "${HUB_ROOT}/worktrees" ]]; then
+    if [[ "$(args_line)" == *"--scan-root ${HUB_ROOT}/worktrees"* ]]; then
+        ok "the hub worktrees dir is scanned by default"
+    else
+        no "the hub worktrees dir is not in the scan roots: $(args_line)"
+    fi
+else
+    if [[ "$(args_line)" != *"--scan-root"* ]]; then
+        ok "no hub dir on this checkout: no default scan root is invented"
+    else
+        no "a scan root was invented without the hub dir: $(args_line)"
+    fi
+fi
+if [[ -d "${EXPECTED_RESCUE}" ]]; then
     ok "the rescue directory is created before the CLI runs"
-    rmdir "/home/do/git/d-o-hub/worktree-rescue-${TODAY}" 2>/dev/null || true
+    rmdir "${EXPECTED_RESCUE}" 2>/dev/null || true
 else
     no "the rescue directory was not created"
 fi
