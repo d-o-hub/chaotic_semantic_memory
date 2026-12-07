@@ -5,7 +5,8 @@
 # fixture keeps its contract honest. It replays the wrapper against a stubbed
 # `do-harness` on PATH and asserts the argument contract the CLI depends on —
 # dry run by default, `--apply` is the only destructive passthrough, the rescue
-# directory is dated and created, the hub worktrees dir is scanned by default,
+# directory is dated and created only when acting, the hub worktrees dir is
+# scanned by default,
 # `--extra` forwards verbatim — plus the fail-closed paths: a missing CLI and an
 # unknown argument are precondition failures (exit 2), never a silent pass.
 
@@ -125,16 +126,26 @@ else
         no "a scan root was invented without the hub dir: $(args_line)"
     fi
 fi
-if [[ -d "${EXPECTED_RESCUE}" ]]; then
-    ok "the rescue directory is created before the CLI runs"
-    rmdir "${EXPECTED_RESCUE}" 2>/dev/null || true
+# A dry run must create nothing outside the repo — not even the rescue
+# directory. Probed at a path this fixture owns, so a real rescue pack at the
+# hub's dated default is never touched.
+DRY_RESCUE="${WORK}/rescue-dry"
+run_case "dry run rescue probe" 0 --rescue "${DRY_RESCUE}"
+if [[ ! -e "${DRY_RESCUE}" ]]; then
+    ok "a dry run does not create the rescue directory"
 else
-    no "the rescue directory was not created"
+    no "a dry run created ${DRY_RESCUE}"
 fi
 
 echo "== --apply is the only destructive passthrough =="
-run_case "apply run" 0 --apply
+APPLY_RESCUE="${WORK}/rescue-apply"
+run_case "apply run" 0 --apply --rescue "${APPLY_RESCUE}"
 assert_two_passes "the apply run" yes
+if [[ -d "${APPLY_RESCUE}" ]]; then
+    ok "the apply run creates the rescue directory before the CLI runs"
+else
+    no "the apply run created no rescue directory"
+fi
 
 echo "== caller scan roots and extra flags are forwarded =="
 run_case "extra scan root" 0 --scan-root /tmp/somewhere-else

@@ -10,9 +10,10 @@
 # origin URL), and `--rescue` writes provenance plus a git bundle for an
 # unpushed head BEFORE anything is deleted.
 #
-# Dry run by default. `--apply` is the only switch that deletes anything, and
-# it is passed through verbatim to the CLI — this wrapper adds no capability
-# the CLI does not already gate.
+# Dry run by default, and a dry run writes nothing anywhere — not even the
+# rescue directory. `--apply` is the only switch that deletes anything, and it
+# is passed through verbatim to the CLI — this wrapper adds no capability the
+# CLI does not already gate.
 #
 # Usage: scripts/worktree-hygiene.sh [--apply] [--scan-root DIR] [--rescue DIR] [--extra ARGS...]
 #   --apply                  act on the reported verdicts (default: dry run)
@@ -93,8 +94,6 @@ if [[ -d "${QODER_WORKTREES}" ]]; then
     SCAN_ROOTS+=("${QODER_WORKTREES}")
 fi
 
-mkdir -p "${RESCUE}"
-
 # The CLI takes one pass per invocation ("choose one pass: --worktrees or
 # --orphans"), and each pass has its own option surface: `--rescue` and
 # `--scan-root` belong to the orphans pass (measured: the worktrees pass
@@ -106,6 +105,11 @@ for root in "${SCAN_ROOTS[@]}"; do
     ORPHAN_ARGS+=(--scan-root "${root}")
 done
 if [[ "${APPLY}" -eq 1 ]]; then
+    # Only an acting run needs the rescue directory. A dry run reports verdicts
+    # and must leave the filesystem alone, and the CLI does not need the
+    # directory to exist — measured 2026-12-07: `cleanup --orphans --rescue
+    # <absent dir>` exits 0 and creates nothing.
+    mkdir -p "${RESCUE}"
     WT_ARGS+=(--apply)
     ORPHAN_ARGS+=(--apply)
 fi
