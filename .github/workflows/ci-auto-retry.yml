@@ -24,11 +24,26 @@ name: CI auto retry
 # so the scope filter is the job's `if:` plus the script's own run check: a
 # fork-head PR run, a foreign repo, a green run or a run with a genuinely
 # failed job is refused with a reason instead of rerun.
+#
+# A SECOND, SILENT FAILURE MODE (issue #1126, measured 2026-12-07): a main push
+# can produce no CI run at all. `main`'s merge head `e82948c7` had three runs and
+# none of them `CI` — two retry skips (event `workflow_run`) and a dynamic CodeQL
+# run GitHub *displays* as "Push on main", so a name-based check sees coverage
+# that does not exist. A `workflow_run` trigger cannot fire for a run that was
+# never created, and `ci.yml` had no `workflow_dispatch`, so nothing could notice
+# or recover. The scheduled `main-head-coverage` job below closes that hole:
+# `scripts/ci-main-head-coverage.sh` qualifies coverage by workflow path and
+# event, dispatches `ci.yml` on `main` when the head has no run (once per head —
+# the recovery run is its own guard), and fails loudly with an annotation.
 
 on:
   workflow_run:
     workflows: [CI]
     types: [completed]
+  schedule:
+    # A dropped push event creates no run, so no `workflow_run` can fire for it:
+    # this tick is the only thing that can notice the gap (issue #1126).
+    - cron: '23 */2 * * *'
 
 permissions:
   contents: read
@@ -41,6 +56,7 @@ concurrency:
 jobs:
   retry:
     if: >-
+      github.event_name == 'workflow_run' &&
       github.event.workflow_run.conclusion == 'failure' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       (
@@ -59,3 +75,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: bash scripts/ci-auto-retry-macos.sh "$RUN_ID"
+
+  main-head-coverage:
+    # The scheduled tick. The workflow-level concurrency group falls back to
+    # `ci-auto-retry-` (no workflow_run id), so two ticks can never overlap and
+    # dispatch the same head twice.
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4.1.7
+        with:
+          # The dispatch is an Actions API POST; nothing is pushed here.
+          persist-credentials: false
+      - name: Does main's head have a CI run?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: bash scripts/ci-main-head-coverage.sh

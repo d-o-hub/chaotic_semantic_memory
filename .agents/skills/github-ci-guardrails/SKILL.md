@@ -163,6 +163,19 @@ was recorded on 2026-09-30, and #962 re-derived the same tension in isolation an
 citing it. A change that departs from a standing rule says so in the code comment and the PR body, with the
 measured reason and the condition that would overturn it.
 
+### A dropped push event creates no run for any gate to consume (2026-12-07, #1126)
+
+`main`'s merge head `e82948c7` had three runs and **none of them `CI`**: two `CI auto retry` skips
+(`workflow_run`) and a dynamic CodeQL run whose display name is literally **"Push on main"** — so a
+name-based coverage check reports coverage that does not exist. Qualify a run by `.path` **and**
+`.event` **and** `.head_branch`, never by display name. Nothing could notice or recover: a rerun helper
+only reruns jobs of a run that exists, `workflow_run` cannot fire for a run never created, and `ci.yml`
+had no `workflow_dispatch`. `goap-orchestrator status` printed `state=unverified` — read that as **no
+verdict**, never as green. The cure is two-sided: `workflow_dispatch` on `ci.yml` (a dispatch carries an
+empty `event.before`, which `detect-changes` maps to `mode=all`, so recovery runs every job rather than
+guessing) and `scripts/ci-main-head-coverage.sh` on a schedule, dispatching once per head — the recovery
+run is its own one-shot guard.
+
 ## A required linter can lag the platform (2026-11-27, #1089)
 
 `lint` was red on one line of a new workflow: `unexpected key "queue" for "concurrency" section` from

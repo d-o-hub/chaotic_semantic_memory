@@ -5,6 +5,14 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  # A push event can arrive with no run created at all (measured 2026-12-07:
+  # main's merge head e82948c7 got none), and a `workflow_run` trigger cannot
+  # fire for a run that never existed. `scripts/ci-main-head-coverage.sh` notices
+  # that head on the schedule in ci-auto-retry.yml and dispatches this workflow;
+  # `detect-changes` maps a dispatch's empty `github.event.before` to mode=all, so
+  # the recovery re-verifies the head by running every job rather than guessing
+  # which ones the dropped event would have selected.
+  workflow_dispatch:
 
 permissions:
   contents: read

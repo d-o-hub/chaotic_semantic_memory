@@ -39,6 +39,21 @@
 # brought up to the current main one at a time and drained - #1042 -> a6dad76b,
 # #1041 -> d7e10e2d, #1043 -> d1ec01bf - and the roast record landed as PR
 # #1044 -> 66195f0f. Zero open PRs afterwards.
+  - name: cover_main_head_ci_runs
+    github_issue: 1126
+    preconditions: []
+    effects:
+      main_head_ci_coverage_recovered: true
+    cost: 3
+    status: in_progress
+    # A dropped push event leaves main's head with no ci.yml run at all, and no
+    # `workflow_run` trigger can fire for a run that never existed: measured
+    # 2026-12-07 on e82948c7 (three runs for the head, none of them `CI` — two
+    # retry skips and a dynamic CodeQL run GitHub displays as "Push on main").
+    # ci.yml gains workflow_dispatch (detect-changes already maps a dispatch's
+    # empty before-sha to mode=all), and ci-auto-retry.yml gains a scheduled job
+    # that dispatches a missing head once per head through
+    # scripts/ci-main-head-coverage.sh, with a stubbed-gh fixture in validate.sh.
 # Last completed 2026-12-07: adopt_do_harness_cleanup_for_worktree_hygiene (#1121),
 # merged as PR #1123. plans/invariants.json makes this repo a harness root, and
 # scripts/worktree-hygiene.sh replaces AGENTS rule 12's manual `git worktree remove
