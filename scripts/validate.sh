@@ -462,6 +462,22 @@ else
   exit 1
 fi
 
+# Internal-memory skill is executed, not read (issue #1136). Measured 2026-12-08:
+# the page told the next session to recall with `probe "<phrase>"` (probe takes a
+# concept id) and to write with `inject <id> --metadata …` (which defaults to
+# `--vector-source random`, so `query --semantic-only` scored the concept 0.011 —
+# the same as noise). Both read correctly and both were wrong, so the gate runs
+# every fenced bash block on the page against a throwaway database and requires a
+# text query to reach what it wrote.
+if [[ -x "${SCRIPT_DIR}/test-skill-memory-doc.sh" ]]; then
+  echo "==> Internal-memory skill doc execution gate"
+  cargo build --quiet --bin csm
+  "${SCRIPT_DIR}/test-skill-memory-doc.sh"
+else
+  echo "Error: scripts/test-skill-memory-doc.sh missing or not executable"
+  exit 1
+fi
+
 # Shared conventions validation (ADR-0090)
 if [[ -x "${SCRIPT_DIR}/check-shared-conventions.sh" ]]; then
   echo "==> Shared conventions validation (fail-closed)"

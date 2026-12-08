@@ -3248,3 +3248,14 @@ scheduled sweep shards 6 ways instead of 3 so a 300-mutant slice fits its 180-mi
 being cancelled by it. The owner closed #1125 as completed, which left the queue entry STALE and main's
 required `lint` red — the third occurrence in two days of "the gate reads an input the PR head cannot
 show", this time externally triggered. The entry was retired in a follow-up PR.
+
+2026-12-08 (later): the dogfooding skill was itself the defect (#1136). `skill-memory-internal`
+documented `probe "<phrase>"` (exits 1 — `probe` takes a concept id) and a metadata-only `inject`
+(the CLI defaults to `--vector-source random`, so the concept is unreachable by meaning: `0.004` for
+the phrase that describes it). Hybrid `query` hid the second half — `0.300` for both the text-encoded
+and the random concept — while `query --semantic-only` separated them at `0.242` vs `0.012`. The page
+now documents the working forms plus `--semantic-only` as the vector test, and
+`scripts/test-skill-memory-doc.sh` executes every fenced `bash` block on the page against a throwaway
+database, requires a semantic query to reach the concept it wrote (3× a random-vector sentinel), and
+fails two deliberate drifts: `probe "<phrase>"` and the metadata-only write. Wired into
+`scripts/validate.sh` after the skill catalog gate.
