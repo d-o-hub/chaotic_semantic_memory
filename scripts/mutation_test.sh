@@ -409,7 +409,15 @@ else
   # the root package", and this line is where a reader can find out.
   FAST_ARGS+=(--timeout 120)
   FAST_ARGS+=(--minimum-test-timeout 30)
-  FAST_ARGS+=(--build-timeout 180)
+  # 180 s was a flakiness source, not a guard: cargo-mutants' own docs call the
+  # build timeout risky precisely because "build time can be quite variable"
+  # (mutants.rs/timeouts.html), and the 2026-12-07 sweep measured 8 of shard 1's
+  # 14 `Timeout` outcomes with no test ever executed — the per-mutant log ends
+  # `*** result: Timeout` while rustc is still linking a test target, at a
+  # nominal 146 s build under MUTANTS_JOBS=4. 600 s is four times that measured
+  # build, so contention no longer reads as a hang; a genuine build hang is still
+  # bounded, and the job's `timeout-minutes` is the outer cap (issue #1125).
+  FAST_ARGS+=(--build-timeout 600)
 fi
 
 if [[ -n "${SHARD}" ]]; then
