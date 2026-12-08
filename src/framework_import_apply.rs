@@ -12,13 +12,23 @@ use std::collections::HashSet;
 
 impl ChaoticSemanticFramework {
     /// Validate, stage, and atomically install an import payload.
+    /// Attempt budget for the namespace-stability retry in
+    /// [`Self::apply_import_payload`]. The loop only retries when the active
+    /// namespace changes between the check and the mutation lock, so exhausting
+    /// this is a real anomaly — and a mutation that inverts the comparison must
+    /// exhaust the budget instead of spinning forever (issue #1125: the sweep
+    /// recorded this function as a 120 s mutant timeout, not a caught mutant).
+    /// A `for` over a range is also the shape AGENTS.md prescribes: walk an
+    /// iterator, let any counter serve diagnostics only.
+    const IMPORT_NAMESPACE_ATTEMPTS: usize = 16;
+
     pub(crate) async fn apply_import_payload(
         &self,
         concepts: &[Concept],
         associations: &[(String, String, f32)],
         merge: bool,
     ) -> Result<usize> {
-        loop {
+        for _attempt in 0..Self::IMPORT_NAMESPACE_ATTEMPTS {
             let ns = self.namespace().await;
             if merge {
                 self.ensure_namespace_loaded(&ns).await?;
@@ -57,6 +67,10 @@ impl ChaoticSemanticFramework {
             self.invalidate_text_index(&ns).await;
             return Ok(concepts.len());
         }
+        Err(MemoryError::database(format!(
+            "import could not obtain a stable namespace after {} attempts; concurrent namespace switches kept cancelling the write",
+            Self::IMPORT_NAMESPACE_ATTEMPTS
+        )))
     }
 
     async fn validate_import_payload(
