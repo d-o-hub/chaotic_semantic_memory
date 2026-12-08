@@ -1,6 +1,6 @@
 [package]
 name = "csm-persistence"
-version = "0.4.1"
+version = "0.5.0"
 edition = "2024"
 rust-version.workspace = true
 description = "Persistence backends for chaotic_semantic_memory"
@@ -8,9 +8,9 @@ license = "MIT"
 repository = "https://github.com/d-o-hub/chaotic_semantic_memory"
 
 [dependencies]
-csm-core-lib = { path = "../csm-core-lib", version = "0.4.1" }
-csm-memory = { path = "../csm-memory", version = "0.4.1" }
-csm-traits = { path = "../csm-traits", version = "0.4.1" }
+csm-core-lib = { path = "../csm-core-lib", version = "0.5.0" }
+csm-memory = { path = "../csm-memory", version = "0.5.0" }
+csm-traits = { path = "../csm-traits", version = "0.5.0" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

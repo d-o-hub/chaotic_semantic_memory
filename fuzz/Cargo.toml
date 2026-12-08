@@ -15,7 +15,7 @@ tempfile = "3"
 
 [dependencies.chaotic_semantic_memory]
 path = ".."
-version = "0.4.1"
+version = "0.5.0"
 
 [workspace]
 
