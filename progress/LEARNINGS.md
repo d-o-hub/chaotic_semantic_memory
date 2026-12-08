@@ -1601,3 +1601,16 @@ The second lesson is about reading sweep artifacts. `mutants.out/timeout.txt` sa
 "timeout"; it does not say "hang". The per-mutant log does: a log that ends
 `*** result: Timeout` before any `running N tests` line is a build timeout, and the
 issue's plan had been written against the summary line. Classify from the logs.
+
+## 2026-12-08 — a workaround is a finding, not a step you remember
+
+Today produced three workarounds that each looked like a one-off: a manual `sync-docs.sh`
+commit on an automation-owned branch (v0.5.0 needed the SECURITY.md row), a hand-reordered
+CHANGELOG (the derive put `[0.5.0]` below `[0.4.1]`), and a tag deleted and re-created
+because its gate could never pass. Each hid a defect in `release-derive.sh`, and each was
+found only because the release refused to ship. The standing rule is now AGENTS rule 14:
+leave no warning, failing check or known defect behind — fix it, file it with a measured
+transcript, or state why it is out of scope, in the same session. `prepare` now drives
+`sync-docs.sh`, `seed_changelog` inserts above the newest version heading, and both have
+fixtures (#1134, #1133). The npm-registry drift `verify-version-sync.sh` prints while a
+release is unpublished is the one allowed transient, and it expires on publish.
