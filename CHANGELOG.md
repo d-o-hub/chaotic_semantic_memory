@@ -5,11 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.4.1] - 2026-12-02
-
-- fix(release): check out the tree in verify-release before probing (#1109)
-- fix(release): bound verify-release probes inside the job timeout (#1106)
-- fix(ci): clear the Rust 1.100 lint findings that red the lint gate (#1107)
+## [Unreleased]
 
 ## [0.5.0] - 2026-12-08
 
@@ -31,7 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - docs(goap): record the v0.4.1 tagged release proof (#1112)
 - docs(goap): record the 2026-12-02 release verification fixes (#1110)
 
-## [Unreleased]
+## [0.4.1] - 2026-12-02
+
+- fix(release): check out the tree in verify-release before probing (#1109)
+- fix(release): bound verify-release probes inside the job timeout (#1106)
+- fix(ci): clear the Rust 1.100 lint findings that red the lint gate (#1107)
 
 ## [0.4.0] - 2026-12-01
 
@@ -332,15 +332,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CHANGELOG**: Back-filled `[0.3.3] [YANKED]` entry documenting the yanked
   release (NEON intrinsic build break on macOS arm64).
 
-## [0.3.3] - 2026-04-24 [YANKED]
-
-> **Yanked**: this version was tagged from buggy code that broke the macOS arm64
-> build (`E0432` from non-existent NEON intrinsics `veorq_u128`/`vld1q_u128`/
-> `vst1q_u128`). Use `0.3.4` instead.
-
-### Fixed
-- See `0.3.4` for the corrected NEON intrinsic types.
-
 ## [0.3.4] - 2026-04-25
 
 ### Fixed
@@ -356,6 +347,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **git_local.rs**: Sanitized PATH lookup for git command execution.
 - **benchmarks/runner.rs**: Sanitized PATH lookup for commit SHA resolution.
+
+## [0.3.3] - 2026-04-24 [YANKED]
+
+> **Yanked**: this version was tagged from buggy code that broke the macOS arm64
+> build (`E0432` from non-existent NEON intrinsics `veorq_u128`/`vld1q_u128`/
+> `vst1q_u128`). Use `0.3.4` instead.
+
+### Fixed
+- See `0.3.4` for the corrected NEON intrinsic types.
 
 ## [0.3.2] - 2026-04-09
 
