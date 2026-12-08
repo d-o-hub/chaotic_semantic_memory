@@ -426,6 +426,12 @@ cmd_prepare() {
     local basis
     basis="$(git tag --list 'v[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1 || true)"
     seed_changelog "$version" "${basis:-}"
+    # `sync-version.sh` owns the manifests; SECURITY.md's supported-version table
+    # is `sync-docs.sh`'s. Without this the derived proposal fails this
+    # repository's own pre-commit hook and `verify-version-sync.sh` on every
+    # minor/major bump (measured 2026-12-08: the v0.5.0 proposal needed a manual
+    # `sync-docs.sh` commit before it could even be committed — issue #1133).
+    bash scripts/sync-docs.sh
     bash scripts/verify-version-sync.sh
     printf 'release-derive: prepared v%s\n' "$version"
 }

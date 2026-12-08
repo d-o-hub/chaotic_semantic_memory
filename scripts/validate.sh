@@ -422,7 +422,10 @@ fi
 # is the only place the four not-a-release / nothing-to-do / published / partial
 # states are distinguished; the index-path fixture pins the 1/2/3-character
 # crates.io layout measured on the live sparse index.
-for fixture in test-release-verdict.sh test-crates-io-index-path.sh; do
+# `release-derive.sh prepare` must drive sync-version, sync-docs and the sync
+# gate in that order: skipping sync-docs is how the v0.5.0 proposal failed this
+# repository's own hook on a minor bump (issue #1133).
+for fixture in test-release-verdict.sh test-crates-io-index-path.sh test-release-prepare.sh; do
   if [[ -x "${SCRIPT_DIR}/${fixture}" ]]; then
     echo "==> Fixture: scripts/${fixture}"
     "${SCRIPT_DIR}/${fixture}"

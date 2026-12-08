@@ -30,6 +30,7 @@ Build and maintain `chaotic_semantic_memory` as a production Rust crate for AI m
 
 ### Phase 4: Compound Engineering
 13. **Encode corrections**: Fix the immediate issue, then encode a rule in `AGENTS.md` or `agents-docs/` to prevent recurrence.
+14. **Leave no warning, failing check or known defect behind** — a warning the gate prints is a defect the next session inherits: fix it, file it with a measured transcript, or record why it is out of scope **in the same session**. That covers red or flaky CI, `⚠`/`warn` lines in the repo's own scripts (`verify-version-sync.sh`'s npm-registry drift while a release is unpublished is the one allowed transient), pre-existing failures found while doing something else, and tool defects you had to work around. A workaround is a finding: encode it as a rule, an issue or a fixture before moving on, never as tribal memory.
 
 ### Phase 5: Atomic Commit, PR & CI Gate
 14. **Branch first**: `main` is protected; always create a branch (`git checkout -b <type>/<scope>-<desc>`).
