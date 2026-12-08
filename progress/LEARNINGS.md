@@ -1585,3 +1585,19 @@ removed, effect flag, `action_last_completed`, `queued_actions_count`) in the *s
 the queue entry, so there is nothing left for a follow-up to forget. If a PR legitimately needs both a
 live entry and a merge, its body must not say `Fixes #<id>` — that single line is what closes the issue
 the gate reads.
+
+## 2026-12-08 — a red gate's verdict can be flipped by someone else
+
+The GOAP queue gate reads the GitHub tracker, so any actor can flip it: #1125 was
+closed as completed by the owner between #1131's merge and the next push, and the
+in-progress entry that had been green on that same PR head was suddenly STALE on
+`main`'s merge head. Three occurrences in two days (two self-inflicted via `Fixes
+#<id>`, one external) is enough to stop treating retirement as a follow-up habit:
+retire the entry as the *last* edit before a merge, and re-read the tracker — not just
+`git diff` — after any issue closes. The check is one command,
+`scripts/check-goap-queue-issues.sh`, run against the merged tree.
+
+The second lesson is about reading sweep artifacts. `mutants.out/timeout.txt` says
+"timeout"; it does not say "hang". The per-mutant log does: a log that ends
+`*** result: Timeout` before any `running N tests` line is a build timeout, and the
+issue's plan had been written against the summary line. Classify from the logs.
