@@ -53,13 +53,18 @@ jobs:
           retention-days: 30
 
   full-mutation-sweep:
-    name: Full Mutation Sweep (${{ matrix.shard }}/3)
+    name: Full Mutation Sweep (${{ matrix.shard }}/6)
     runs-on: ubuntu-24.04
+    # Six shards, not three: each shard carries ~300 mutants at the measured
+    # ~146 s build + ~36 s test per mutant under MUTANTS_JOBS=4, i.e. ~3.8 h of a
+    # 3 h job cap — which is exactly how shard 3/3 was cancelled on 2026-12-07
+    # (issue #1125). Halving the slice keeps a shard near 1.9 h and leaves the
+    # 180-minute cap as a guard rather than a schedule.
     timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -79,7 +84,7 @@ jobs:
         env:
           MUTATION_THRESHOLD: 80
           MUTANTS_JOBS: 4
-          MUTANTS_SHARD: "${{ matrix.shard }}/3"
+          MUTANTS_SHARD: "${{ matrix.shard }}/6"
         run: bash scripts/mutation_test.sh full --ci
 
       - name: Upload Mutation Test Artifacts
