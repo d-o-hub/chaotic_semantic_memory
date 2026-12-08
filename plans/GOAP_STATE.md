@@ -92,6 +92,14 @@ world_state:
                                      #   that split lived, and flipped true on 2026-11-30 (run
                                      #   46405821816) once ADR-0107 put the publisher back inside
                                      #   release.yml; revoking the legacy token is the last owner step.
+                                     #   2026-12-08: v0.5.0 (tag f7f3f1ff) is the first release
+                                     #   published end to end by release.yml through OIDC - 9/9
+                                     #   crates, 2/2 npm packages, 6 assets + SHA256SUMS, and
+                                     #   verify-release green. It took a full idempotent rerun
+                                     #   (48117030691): two macOS build legs came back
+                                     #   `cancelled`, which left create-github-release and both
+                                     #   npm jobs `skipped`, and `--failed` never runs a skipped
+                                     #   job. #1070's remaining owner step is token revocation.
   audit_followup_wave_merged: true   # 2026-10-30: PR #947 -> 3953e818
   release_gate_race_repaired: true   # 2026-10-30: bounded 30m same-SHA gate wait (#953/#962)
   release_refusal_names_the_failing_gate_job: true  # #960: gate-failure-detail.sh names the job
