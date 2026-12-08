@@ -39,21 +39,17 @@
 # brought up to the current main one at a time and drained - #1042 -> a6dad76b,
 # #1041 -> d7e10e2d, #1043 -> d1ec01bf - and the roast record landed as PR
 # #1044 -> 66195f0f. Zero open PRs afterwards.
-  - name: bound_and_budget_the_mutation_sweep
-    github_issue: 1125
-    preconditions: []
-    effects:
-      mutation_sweep_has_no_hang_class: true
-    cost: 8
-    status: in_progress
-    # The weekly sweep has not been green since October (8 consecutive runs, 9 with the
-    # 2026-10-11 cancelled one). Roast of 2026-12-08 (plans/PR_ROAST_2026_12_08.md)
-    # re-measured the artifacts: 8 of shard 1's 14 timeouts never executed a test
-    # (--build-timeout 180 under MUTANTS_JOBS=4), 3 more are retried build timeouts,
-    # and only 3 are genuine hangs — framework_import_apply.rs:23 (a `loop` whose
-    # namespace retry condition a mutation inverts) and tests/open_issue_api.rs:90
-    # (an unbounded recv). Slice 1 bounds both; the build budget and #951 scoping are
-    # separate PRs, so this action stays in progress until the sweep is re-derived green.
+# Last completed 2026-12-08: bound_and_budget_the_mutation_sweep (#1125), three PRs —
+# #1130 -> 1fec7e51 (bounded the two genuine hangs) and #1131 -> c136e0a0 (budget).
+# The roast (plans/PR_ROAST_2026_12_08.md) re-measured the issue's headline: of shard
+# 1's 14 `Timeout` outcomes, 8 never executed a test at all (a `--build-timeout 180`
+# expiring while rustc linked a test target under MUTANTS_JOBS=4), 3 were retried
+# build timeouts, and only 3 were hangs. Fixed accordingly: framework_import_apply.rs
+# now walks `0..IMPORT_NAMESPACE_ATTEMPTS` instead of an unbounded `loop`, the
+# subscription test's `recv()` carries a deadline, the full profile builds under 600 s
+# instead of 180 s, and scheduled-evidence.yml shards 6 ways instead of 3 so a slicer
+# fits its 180-minute cap instead of being cancelled by it. owner closed #1125 as
+# completed; the retirement of this entry is what lasts.
 # Last completed 2026-12-07: cover_main_head_ci_runs (#1126), merged as PR #1127 ->
 # 3a1e14ea. A dropped push event left main's head e82948c7 with no ci.yml run at
 # all: three runs for the head and none of them `CI` (two retry skips and a

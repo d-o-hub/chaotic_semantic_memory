@@ -154,9 +154,11 @@ world_state:
   wave_32_roadmap: "plans/GOAP_AUDIT_2026_07_14.md"
   wave_33_status: complete           # 2026-10-20 per GOALS.md wave_33_goals (verified 2026-11-25); the
                                      #   follow-up audit wave merged 2026-10-30 (audit_followup_wave_merged).
-  queued_actions_count: 1            # 2026-12-08: bound_and_budget_the_mutation_sweep (issue #1125) in
-                                     #   progress — 8 of shard 1's 14 sweep timeouts never executed a test,
-                                     #   so the issue's hang diagnosis was wrong for most of them.
+  queued_actions_count: 0            # 2026-12-08: bound_and_budget_the_mutation_sweep landed as #1130
+                                     #   (1fec7e51) + #1131 (c136e0a0) and #1125 was closed as completed, so
+                                     #   the entry is retired here. 8 of shard 1's 14 sweep timeouts never
+                                     #   executed a test at all — the issue's hang diagnosis was wrong for
+                                     #   most of them, and the build budget was the larger defect.
                                      #   2026-12-07: cover_main_head_ci_runs landed as PR #1127 -> 3a1e14ea
                                      #   (issue #1126 closed) and its action was retired here — it shipped
                                      #   behind its own `Fixes #1126` line, redding the required `lint`
@@ -206,6 +208,11 @@ world_state:
                                      #   qualifies coverage by workflow path + event + branch
                                      #   (the CodeQL run displayed as "Push on main" is not
                                      #   coverage) and dispatches a missing head once per head.
+  mutation_sweep_has_no_hang_class: true        # #1125/#1130/#1131 (2026-12-08): the two genuine hangs
+                                     #   are bounded (an import retry that walks 0..16 instead of
+                                     #   looping, a subscription recv with a deadline); the other 11
+                                     #   "hangs" were build timeouts, so the full profile builds under
+                                     #   600 s and the scheduled sweep shards 6 ways to fit 180 min.
   fuzz_scheduled_full_runs: true                 # weekly cron Sun 03:00 UTC; first green 2026-09-13
   duckdb_companion_published: true               # csm-duckdb 0.3.8 first-published (owner d-o-hub)
   bhvec_xor_simd_measured_slower: true           # #808 closed no-impact: 113.3 ns vs 89.5 ns scalar
@@ -361,7 +368,20 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: cover_main_head_ci_runs   # 2026-12-07.
+  action_last_completed: bound_and_budget_the_mutation_sweep   # 2026-12-08.
+                               #   Three PRs: #1130 -> 1fec7e51 and #1131 -> c136e0a0. The roast
+                               #   (plans/PR_ROAST_2026_12_08.md) re-measured the issue's headline and
+                               #   found the plan aimed at the wrong target: of shard 1's 14 `Timeout`
+                               #   outcomes 8 never executed a test (a `--build-timeout 180` expiring
+                               #   mid-link under MUTANTS_JOBS=4), 3 were retried build timeouts, and
+                               #   only 3 were hangs. framework_import_apply.rs now walks
+                               #   0..IMPORT_NAMESPACE_ATTEMPTS instead of an unbounded loop (with the
+                               #   inversion applied by hand the import test fails in 0.01 s rather
+                               #   than timing out), the subscription test's recv() has a deadline, the
+                               #   full profile builds under 600 s, and the scheduled sweep shards 6
+                               #   ways so a slice fits its 180-minute cap. #1125 was closed as
+                               #   completed by the owner; retired here rather than left STALE.
+                               #   Prior: cover_main_head_ci_runs (#1127 -> 3a1e14ea, 2026-12-07).
                                #   A dropped push event left main's head e82948c7 with no ci.yml
                                #   run at all — three runs for the head, none of them `CI` (two
                                #   retry skips and a dynamic CodeQL run GitHub displays as "Push

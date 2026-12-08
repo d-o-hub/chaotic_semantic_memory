@@ -3232,3 +3232,19 @@ entry behind `Fixes #1126`, so `main` at `3a1e14ea` has a STALE action and a red
 context — the second occurrence of the defect fixed earlier the same day, in the PR that documented it.
 This follow-up retires the entry: action removed, `queued_actions_count: 0`, effect flag
 `main_head_ci_coverage_recovered: true`, `action_last_completed` set.
+
+2026-12-08: the sweep diagnosed, then fixed, then the diagnosis rewritten. The roast of #1125
+(plans/PR_ROAST_2026_12_08.md) re-measured the run artifacts instead of the issue text: of shard 1's
+14 `Timeout` outcomes, 8 never executed a test at all — the per-mutant log ends `*** result: Timeout`
+while rustc is still linking a test target, a `--build-timeout 180` expiring under `MUTANTS_JOBS=4` —
+3 more were retried build timeouts, and only 3 were genuine hangs. Shard 2's six timeouts were in
+entirely different files, the signature of a wall-clock artifact. So the issue's "fix 14 loop shapes"
+plan targeted 11 functions that were fine. The two real defects: `framework_import_apply.rs:23` looped
+forever when a mutation inverted its namespace check (now `for _ in 0..16` with a named error — with
+the inversion applied by hand the import test fails in 0.01 s instead of hanging), and the subscription
+test's `recv()` blocked forever when `emit_event` was stubbed (now bounded). #1130 -> 1fec7e51. The
+budget followed as #1131 -> c136e0a0: the full profile builds under 600 s instead of 180 s, and the
+scheduled sweep shards 6 ways instead of 3 so a 300-mutant slice fits its 180-minute cap rather than
+being cancelled by it. The owner closed #1125 as completed, which left the queue entry STALE and main's
+required `lint` red — the third occurrence in two days of "the gate reads an input the PR head cannot
+show", this time externally triggered. The entry was retired in a follow-up PR.
