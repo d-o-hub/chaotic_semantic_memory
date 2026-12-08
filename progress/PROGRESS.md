@@ -3248,3 +3248,28 @@ scheduled sweep shards 6 ways instead of 3 so a 300-mutant slice fits its 180-mi
 being cancelled by it. The owner closed #1125 as completed, which left the queue entry STALE and main's
 required `lint` red — the third occurrence in two days of "the gate reads an input the PR head cannot
 show", this time externally triggered. The entry was retired in a follow-up PR.
+
+2026-12-08 (later): the dogfooding skill was itself the defect (#1136). `skill-memory-internal`
+documented `probe "<phrase>"` (exits 1 — `probe` takes a concept id) and a metadata-only `inject`
+(the CLI defaults to `--vector-source random`, so the concept is unreachable by meaning: `0.004` for
+the phrase that describes it). Hybrid `query` hid the second half — `0.300` for both the text-encoded
+and the random concept — while `query --semantic-only` separated them at `0.242` vs `0.012`. The page
+now documents the working forms plus `--semantic-only` as the vector test, and
+`scripts/test-skill-memory-doc.sh` executes every fenced `bash` block on the page against a throwaway
+database, requires a semantic query to reach the concept it wrote (3× a random-vector sentinel), and
+fails two deliberate drifts: `probe "<phrase>"` and the metadata-only write. Wired into
+`scripts/validate.sh` after the skill catalog gate.
+
+2026-12-08 (night): v0.5.0 is published and verified end to end. The first release run
+(48117030691) died on a hosted-runner flake — both macOS `build-cli-matrix` legs
+`cancelled` while linux/windows succeeded — which left `create-github-release` and both
+npm jobs `skipped` and `verify-release` red on missing assets. A full, explicitly
+authorized rerun (`gh run rerun 48117030691`; every publish step is idempotent and skips
+already-published versions) then finished the job: all nine crates at `0.5.0`
+(`csm-chaos`, `csm-core-lib`, `csm-traits`, `csm-embedding`, `csm-memory`,
+`csm-retrieval`, `csm-persistence`, `chaotic_semantic_memory`, `csm-duckdb`), the GitHub
+Release with five CLI tarballs plus `SHA256SUMS` and the wasm tarball, npm
+`@d-o-hub/csm@0.5.0` and `@d-o-hub/chaotic_semantic_memory@0.5.0`, and `verify-release`
+green. `--failed` would not have been enough: skipped jobs never run on a failed-jobs
+rerun. #1135 merged as `f6ebd3e1`; #1137 follows with the memory-skill gate, AGENTS rule
+15 and the Phase 5 renumbering 16-20.

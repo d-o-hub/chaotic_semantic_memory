@@ -1614,3 +1614,30 @@ transcript, or state why it is out of scope, in the same session. `prepare` now 
 `sync-docs.sh`, `seed_changelog` inserts above the newest version heading, and both have
 fixtures (#1134, #1133). The npm-registry drift `verify-version-sync.sh` prints while a
 release is unpublished is the one allowed transient, and it expires on publish.
+## 2026-12-08 (later) — a skill page is an interface: execute it, don't proofread it
+
+Following `skill-memory-internal` as written on the shipped binary produced three failures at once:
+`probe "load merge overwrite policy"` exits 1 (`probe` takes a concept id — text recall is `query`),
+`inject <id> --metadata …` stores `VectorSource::Random` (the documented write has no `-t`), and the
+page's "Quick Validation" asserted only that two commands *succeeded*, which is why none of it was
+noticed: the writes did succeed, they were just unreachable by meaning. Measured — the topically exact
+concept scored `0.004` for the phrase describing it, next to a text-encoded `0.600`. Then the trap
+inside the trap: hybrid `query` scored `0.300` for *both* a text-encoded and a random-vector concept,
+because the keyword half matches the metadata; only `query --semantic-only` asks the vector, which is
+where `0.242` vs `0.012` separated. Two rules fell out. First: a page that tells the next session how
+to drive a tool is code, so `scripts/test-skill-memory-doc.sh` now runs every fenced `bash` block
+against a temp database and requires a semantic query to reach what the page wrote — prose that reads
+correctly is exactly what a review cannot catch. Second: when a skill says "verify", the verification
+has to name the property. "Both commands succeed" passes on memory that cannot be recalled; "the write
+is visible to `--semantic-only` at N× the random-vector baseline" cannot.
+
+## 2026-12-08 (night) — "found 0 problems" is a per-commit line, not a range verdict
+
+`npx commitlint --from <base> --to HEAD --verbose` prints one block per commit and a
+`✔ found 0 problems` line for each one that passes, so a `tail` of the output — or an
+`rc` read from a pipeline whose last element succeeded — reports green while an earlier
+commit fails. Two mitigations, both cheap: grep the output for `✖` instead of trusting
+the tail, and run the range check *after* the last commit that changes the range (the
+pre-commit hook never sees a commit message, so `docs(plans): …` sailed through the hook
+and failed CI on `scope-enum`, `plans` not being a declared scope). The same shape
+applies to any per-item linter: a summary line at the bottom summarises the *last item*.
