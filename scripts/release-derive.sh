@@ -377,31 +377,40 @@ print_json() {
 seed_changelog() {
     local version="$1" basis="$2" today range
     today="$(date -u +%Y-%m-%d)"
-    if ! grep -q '^## \[Unreleased\]' CHANGELOG.md; then
-        printf '\n## [%s] - %s\n' "$version" "$today" >>CHANGELOG.md
-        printf 'See commit history for the changes in this release.\n' >>CHANGELOG.md
-        return 0
-    fi
-    local unreleased
-    unreleased="$(sed -n '/^## \[Unreleased\]/,/^## \[/p' CHANGELOG.md | sed '1d;$d')"
-    if [ -n "$(printf '%s' "$unreleased" | tr -d '[:space:]')" ]; then
-        sed -i "s/^## \[Unreleased\]/## [Unreleased]\n\n## [$version] - $today/" CHANGELOG.md
-        return 0
-    fi
-    # An empty [Unreleased]: replace it with a generated section.
     range="$basis..HEAD"
     [ -n "$basis" ] || range="HEAD"
     python3 - "$version" "$today" "$range" <<'PYEOF'
 import subprocess, sys, re
 version, today, rng = sys.argv[1], sys.argv[2], sys.argv[3]
 text = open("CHANGELOG.md").read()
-subjects = subprocess.run(
-    ["git", "log", "--no-merges", "--format=%s", rng],
-    capture_output=True, text=True, check=True,
-).stdout.splitlines()
-bullets = "\n".join(f"- {s}" for s in subjects[:30]) or "- See commit history for the changes in this release."
-section = f"## [{version}] - {today}\n\n{bullets}\n"
-new = re.sub(r"## \[Unreleased\]\n", section + "\n## [Unreleased]\n", text, count=1)
+
+# Keep-a-Changelog order is [Unreleased] then versions newest-first. The
+# version heading is inserted directly ABOVE the highest existing version
+# heading, never at the `[Unreleased]` marker: v0.5.0 broke exactly that way
+# (measured 2026-12-08) — `[Unreleased]` had drifted below `[0.4.1]`, so the
+# derived `[0.5.0]` section landed under it, the gate's version triad read the
+# first heading (`0.4.1`) and refused to publish a tag whose Cargo.toml said
+# 0.5.0. Placement is now a function of the version headings alone.
+m = re.search(r"(?m)^## \[Unreleased\]\n(.*?)(?=^## \[)", text, re.S)
+body = (m.group(1).strip() if m else "")
+if body:
+    # The [Unreleased] content becomes this release's notes; it is moved, not
+    # copied, so the next cycle starts from an empty [Unreleased].
+    text = text[:m.start()] + "## [Unreleased]\n\n" + text[m.end():]
+else:
+    subjects = subprocess.run(
+        ["git", "log", "--no-merges", "--format=%s", rng],
+        capture_output=True, text=True, check=True,
+    ).stdout.splitlines()
+    body = "\n".join(f"- {s}" for s in subjects[:30]) or "- See commit history for the changes in this release."
+
+section = f"## [{version}] - {today}\n\n{body}\n"
+if re.search(rf"(?m)^## \[{re.escape(version)}\]", text):
+    raise SystemExit(f"release-derive: CHANGELOG already has a section for {version}")
+if not re.search(r"(?m)^## \[Unreleased\]", text):
+    # No [Unreleased] at all: seed one directly above the first version heading.
+    text = re.sub(r"(?m)^(## \[[0-9])", r"## [Unreleased]\n\n\1", text, count=1)
+new = re.sub(r"(?m)^(## \[[0-9])", lambda mm: section + "\n" + mm.group(1), text, count=1)
 open("CHANGELOG.md", "w").write(new)
 PYEOF
 }
