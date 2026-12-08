@@ -1630,3 +1630,14 @@ against a temp database and requires a semantic query to reach what the page wro
 correctly is exactly what a review cannot catch. Second: when a skill says "verify", the verification
 has to name the property. "Both commands succeed" passes on memory that cannot be recalled; "the write
 is visible to `--semantic-only` at N× the random-vector baseline" cannot.
+
+## 2026-12-08 (night) — "found 0 problems" is a per-commit line, not a range verdict
+
+`npx commitlint --from <base> --to HEAD --verbose` prints one block per commit and a
+`✔ found 0 problems` line for each one that passes, so a `tail` of the output — or an
+`rc` read from a pipeline whose last element succeeded — reports green while an earlier
+commit fails. Two mitigations, both cheap: grep the output for `✖` instead of trusting
+the tail, and run the range check *after* the last commit that changes the range (the
+pre-commit hook never sees a commit message, so `docs(plans): …` sailed through the hook
+and failed CI on `scope-enum`, `plans` not being a declared scope). The same shape
+applies to any per-item linter: a summary line at the bottom summarises the *last item*.
