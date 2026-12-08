@@ -11,6 +11,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - fix(release): bound verify-release probes inside the job timeout (#1106)
 - fix(ci): clear the Rust 1.100 lint findings that red the lint gate (#1107)
 
+## [0.5.0] - 2026-12-08
+
+- fix(ci): retire the mutation-sweep queue entry after #1125 closed (#1132)
+- fix(ci): give the mutation sweep a budget its shards can fit (#1131)
+- fix(framework): bound the import retry so a mutant cannot spin (#1130)
+- fix(ci): retire the queue entry that reds main's lint (#1128)
+- fix(ci): dispatch a CI run when main's head has none (#1127)
+- ci(deps): bump actions/setup-node from 7.1.0 to 7.2.0 in the actions-updates group (#1119)
+- feat(ci): adopt the do-harness cleanup CLI for worktree hygiene (#1123)
+- ci(deps): bump taiki-e/install-action from 2.90.11 to 2.90.13 (#1120)
+- chore(deps): bump rmcp (#1122)
+- fix(deps): bump serde_json past RUSTSEC-2026-0649 and -0650 (#1124)
+- test(persistence): cover the bounded write-retry paths (#1118)
+- ci: extend the hosted-macOS auto-retry to same-repo PR runs (#1117)
+- docs(agents): record Codacy's new-unsafe finding (#1108) (#1116)
+- ci: retire the #1113 GOAP action and fix the dependabot auto-merge runner (#1115)
+- ci: retry the hosted-macOS runner flake that reds main (#1114)
+- docs(goap): record the v0.4.1 tagged release proof (#1112)
+- docs(goap): record the 2026-12-02 release verification fixes (#1110)
+
 ## [Unreleased]
 
 ## [0.4.0] - 2026-12-01

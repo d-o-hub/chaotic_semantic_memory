@@ -1,6 +1,6 @@
 [package]
 name = "csm-wasm"
-version = "0.4.1"
+version = "0.5.0"
 edition = "2024"
 rust-version.workspace = true
 description = "WASM bindings for chaotic_semantic_memory"
@@ -8,10 +8,10 @@ license = "MIT"
 repository = "https://github.com/d-o-hub/chaotic_semantic_memory"
 
 [dependencies]
-csm-core-lib = { path = "../csm-core-lib", version = "0.4.1" }
-csm-memory = { path = "../csm-memory", version = "0.4.1" }
-csm-retrieval = { path = "../csm-retrieval", version = "0.4.1", default-features = false }
-csm-traits = { path = "../csm-traits", version = "0.4.1" }
+csm-core-lib = { path = "../csm-core-lib", version = "0.5.0" }
+csm-memory = { path = "../csm-memory", version = "0.5.0" }
+csm-retrieval = { path = "../csm-retrieval", version = "0.5.0", default-features = false }
+csm-traits = { path = "../csm-traits", version = "0.5.0" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 
@@ -21,7 +21,7 @@ serde_json = { workspace = true }
 # dependencies, which `CARGO_BUILD_WARNINGS=deny` turns fatal under the 1.100
 # manifest lints.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-chaotic_semantic_memory = { path = "../..", version = "0.4.1", default-features = false, features = ["wasm"] }
+chaotic_semantic_memory = { path = "../..", version = "0.5.0", default-features = false, features = ["wasm"] }
 wasm-bindgen = "0.2.100"
 js-sys = "0.3.77"
 getrandom = { version = "0.4.2", features = ["wasm_js"] }

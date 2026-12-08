@@ -1,6 +1,6 @@
 [package]
 name = "csm-cli"
-version = "0.4.1"
+version = "0.5.0"
 edition = "2024"
 rust-version.workspace = true
 description = "CLI for chaotic_semantic_memory"
@@ -8,7 +8,7 @@ license = "MIT"
 repository = "https://github.com/d-o-hub/chaotic_semantic_memory"
 
 [dependencies]
-chaotic_semantic_memory = { path = "../..", version = "0.4.1", default-features = false }
+chaotic_semantic_memory = { path = "../..", version = "0.5.0", default-features = false }
 clap = { version = "4.5", features = ["derive", "env", "string"] }
 colored = "2.2.0"
 serde_json = { workspace = true }
