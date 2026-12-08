@@ -87,7 +87,13 @@ async fn framework_subscribe_emits_events() {
         .await
         .unwrap();
 
-    let event = rx.recv().await.unwrap();
+    // Bounded on purpose (issue #1125): an unbounded `recv().await` turns a
+    // mutation that drops the emit into a 120 s mutant timeout instead of a
+    // caught mutant — the sweep recorded exactly that for `emit_event`.
+    let event = tokio::time::timeout(std::time::Duration::from_secs(10), rx.recv())
+        .await
+        .expect("subscribing must deliver the injected concept's event, not block forever")
+        .expect("the event channel must stay open");
     match event {
         MemoryEvent::ConceptInjected { id, .. } => assert_eq!(id, "evt"),
         other => panic!("unexpected event: {other:?}"),

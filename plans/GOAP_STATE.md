@@ -154,7 +154,10 @@ world_state:
   wave_32_roadmap: "plans/GOAP_AUDIT_2026_07_14.md"
   wave_33_status: complete           # 2026-10-20 per GOALS.md wave_33_goals (verified 2026-11-25); the
                                      #   follow-up audit wave merged 2026-10-30 (audit_followup_wave_merged).
-  queued_actions_count: 0            # 2026-12-07: cover_main_head_ci_runs landed as PR #1127 -> 3a1e14ea
+  queued_actions_count: 1            # 2026-12-08: bound_and_budget_the_mutation_sweep (issue #1125) in
+                                     #   progress — 8 of shard 1's 14 sweep timeouts never executed a test,
+                                     #   so the issue's hang diagnosis was wrong for most of them.
+                                     #   2026-12-07: cover_main_head_ci_runs landed as PR #1127 -> 3a1e14ea
                                      #   (issue #1126 closed) and its action was retired here — it shipped
                                      #   behind its own `Fixes #1126` line, redding the required `lint`
                                      #   context on the merge head.
