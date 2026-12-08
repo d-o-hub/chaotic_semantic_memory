@@ -1573,3 +1573,15 @@ the rescue directory before the CLI passes left an empty sibling of the repo beh
 reported "nothing to reclaim" — a verdict with a side effect. Create output paths inside the acting
 branch, and pin both halves in the fixture at a path the fixture owns (a dated real rescue directory can
 hold a real pack, so never `rm -rf` it to reset a test).
+
+## 2026-12-07 (later) — writing the rule down is not applying it
+
+The morning's lesson ("a PR that closes its issue must retire the queue entry in the same diff") was
+recorded, distilled into the skill, and then broken by the next PR in this same session: #1127 queued
+`cover_main_head_ci_runs` with `github_issue: 1126` and carried `Fixes #1126`, so the tracker flipped
+the gate's only tracker-dependent check from green to STALE at the moment of merge. Detection worked;
+process failed. The mechanical cure is ordering, not discipline: write the completion block (action
+removed, effect flag, `action_last_completed`, `queued_actions_count`) in the *same commit* that adds
+the queue entry, so there is nothing left for a follow-up to forget. If a PR legitimately needs both a
+live entry and a merge, its body must not say `Fixes #<id>` — that single line is what closes the issue
+the gate reads.

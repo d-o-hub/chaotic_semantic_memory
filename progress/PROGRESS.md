@@ -3217,3 +3217,18 @@ The fixture grew to 18 cases. Separately, `main`'s merge head `e82948c7` got no 
 (only CodeQL): a dropped push event, invisible to `ci-auto-retry` (it reruns failed jobs of an existing
 run) and unrecoverable because `ci.yml` has no `workflow_dispatch`. Filed as #1126 with the measured run
 inventory, and roasted as the next action.
+
+2026-12-07 (later): the dropped-push-event hole from the morning is closed, and closing it repeated the
+morning's mistake. #1127 adds `workflow_dispatch` to `ci.yml` (a dispatch carries an empty
+`event.before`, which `detect-changes` already maps to `mode=all`, so a recovery runs every job) and an
+every-other-hour `main-head-coverage` job in `ci-auto-retry.yml` that runs
+`scripts/ci-main-head-coverage.sh`: covered (a `ci.yml` `push` run for `main`'s head), recovered (a
+`workflow_dispatch` run — one dispatch per head, the recovery run is its own guard), or missing, which
+dispatches and fails loudly. Coverage is qualified by `.path`, `.event` and `.head_branch`, because the
+CodeQL dynamic run for `e82948c7` is displayed as "Push on main" and would satisfy any name test. The
+24-case stubbed-`gh` fixture reds 6 cases under a mutated path filter; the live script reported
+`covered: ec747fdd has a ci.yml push run` and dispatched nothing. The PR then shipped its own queue
+entry behind `Fixes #1126`, so `main` at `3a1e14ea` has a STALE action and a red required `lint`
+context — the second occurrence of the defect fixed earlier the same day, in the PR that documented it.
+This follow-up retires the entry: action removed, `queued_actions_count: 0`, effect flag
+`main_head_ci_coverage_recovered: true`, `action_last_completed` set.

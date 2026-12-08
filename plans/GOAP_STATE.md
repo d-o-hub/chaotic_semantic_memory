@@ -154,9 +154,10 @@ world_state:
   wave_32_roadmap: "plans/GOAP_AUDIT_2026_07_14.md"
   wave_33_status: complete           # 2026-10-20 per GOALS.md wave_33_goals (verified 2026-11-25); the
                                      #   follow-up audit wave merged 2026-10-30 (audit_followup_wave_merged).
-  queued_actions_count: 1            # 2026-12-07: cover_main_head_ci_runs (issue #1126) in progress — a
-                                     #   dropped push event left main's head e82948c7 with no ci.yml run and
-                                     #   nothing could notice or recover.
+  queued_actions_count: 0            # 2026-12-07: cover_main_head_ci_runs landed as PR #1127 -> 3a1e14ea
+                                     #   (issue #1126 closed) and its action was retired here — it shipped
+                                     #   behind its own `Fixes #1126` line, redding the required `lint`
+                                     #   context on the merge head.
                                      #   2026-12-07: adopt_do_harness_cleanup_for_worktree_hygiene landed as PR
                                      #   #1123 and its action was retired here — an in_progress entry left
                                      #   behind a `Fixes #1121` line is what redded `lint` on #1114's own
@@ -195,6 +196,13 @@ world_state:
                                      #   `git branch --merged` cannot see, orphans are identity-guarded, a
                                      #   rescue pack is written before any delete, and a dry run writes
                                      #   nothing. plans/invariants.json is the harness-root record.
+  main_head_ci_coverage_recovered: true          # #1126/#1127 (2026-12-07): ci.yml accepts
+                                     #   workflow_dispatch (a dispatch maps to detect-changes
+                                     #   mode=all), and ci-auto-retry.yml's every-other-hour
+                                     #   schedule runs scripts/ci-main-head-coverage.sh, which
+                                     #   qualifies coverage by workflow path + event + branch
+                                     #   (the CodeQL run displayed as "Push on main" is not
+                                     #   coverage) and dispatches a missing head once per head.
   fuzz_scheduled_full_runs: true                 # weekly cron Sun 03:00 UTC; first green 2026-09-13
   duckdb_companion_published: true               # csm-duckdb 0.3.8 first-published (owner d-o-hub)
   bhvec_xor_simd_measured_slower: true           # #808 closed no-impact: 113.3 ns vs 89.5 ns scalar
@@ -350,7 +358,22 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: adopt_do_harness_cleanup_for_worktree_hygiene   # 2026-12-07.
+  action_last_completed: cover_main_head_ci_runs   # 2026-12-07.
+                               #   A dropped push event left main's head e82948c7 with no ci.yml
+                               #   run at all — three runs for the head, none of them `CI` (two
+                               #   retry skips and a dynamic CodeQL run GitHub displays as "Push
+                               #   on main"). #1127 -> 3a1e14ea added workflow_dispatch to ci.yml
+                               #   (detect-changes already maps a dispatch's empty before-sha to
+                               #   mode=all, so recovery runs every job) and a scheduled
+                               #   main-head-coverage job in ci-auto-retry.yml driving
+                               #   scripts/ci-main-head-coverage.sh: covered / recovered /
+                               #   missing, one dispatch per head because the recovery run is its
+                               #   own guard, fixture scripts/test-ci-main-head-coverage.sh (24
+                               #   cases, 6 red under a mutated path filter). Retired in a
+                               #   follow-up: the entry shipped behind its own `Fixes #1126`
+                               #   line, the second occurrence of that defect in one day.
+                               #   Prior: adopt_do_harness_cleanup_for_worktree_hygiene (#1123 ->
+                               #   ec747fdd, 2026-12-07).
                                #   AGENTS rule 12's manual order (patch residue -> `git worktree remove
                                #   --force` -> prune -> verify) proved nothing: not that residue was
                                #   saved, not that the work landed. Measured 2026-12-04/05: the hub's
