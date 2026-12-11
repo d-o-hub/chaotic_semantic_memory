@@ -3285,3 +3285,14 @@ rerun. #1135 merged as `f6ebd3e1`; #1137 follows with the memory-skill gate, AGE
 - Also: revoked the legacy `CARGO_REGISTRY_TOKEN` Actions secret (issue #1070,
   owner step), recorded on the issue; the closing criterion still needs one
   release proven through OIDC only.
+
+## 2026-12-11 — Hybrid fusion contract aligned (doc vs code)
+
+- `crates/csm-retrieval/src/hybrid.rs`: the `merge_results` doc now states the sum
+  contract (it claimed `max`, which the code never did) and says why agreement
+  must be rewarded.
+- `hybrid_tests.rs`: the exact-score case asserts a both-signals document beats
+  either single weight, so a future `max` change fails a named expectation.
+- Audit probes with no defect: `persistence_retry` wiring (10 transactional call
+  sites), rollback-on-error in `save_concept_once`, WAL/busy_timeout/foreign_keys
+  pragmas.

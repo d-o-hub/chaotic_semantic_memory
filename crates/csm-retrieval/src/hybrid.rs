@@ -196,7 +196,11 @@ fn merge_single_list(results: &[(String, f32)], weight: f32, top_k: usize) -> Ve
 /// Takes two result sets (from BM25 and HDC), normalizes scores,
 /// and combines them using weighted sum.
 ///
-/// Duplicate IDs are merged by taking the maximum combined score.
+/// A document present in both lists carries the **sum** of its two weighted,
+/// normalized scores, so a document matched by both signals outranks one matched
+/// by either alone. (This comment used to say "maximum combined score", which the
+/// code has never done: `merged` sums the contributions, and taking the maximum
+/// instead would erase exactly the agreement the fusion exists to reward.)
 pub fn merge_results(
     bm25_results: &[(String, f32)],
     hdc_results: &[(String, f32)],

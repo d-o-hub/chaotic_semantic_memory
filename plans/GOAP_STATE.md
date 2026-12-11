@@ -376,7 +376,11 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: audit_bm25_removal_consistency   # 2026-12-11: differential audit of
+  action_last_completed: align_hybrid_fusion_contract   # 2026-12-11: `merge_results` summed a
+                               #   document's two weighted scores while its doc claimed `max`;
+                               #   the comment now states the sum and the exact-score test asserts
+                               #   a both-signals document beats either single weight.
+                               #   Prior: audit_bm25_removal_consistency — differential audit of
                                #   Bm25Index against a from-scratch BM25 scorer over 400 randomized
                                #   add/remove/re-add steps, plus a structure-consistency sweep; no
                                #   defect found, the guard is the deliverable
