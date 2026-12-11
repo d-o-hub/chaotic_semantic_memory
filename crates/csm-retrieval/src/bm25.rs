@@ -496,3 +496,5 @@ impl Bm25Index {
 #[cfg(test)]
 #[path = "bm25/tests.rs"]
 mod tests;
+#[cfg(test)]
+mod tests_differential;

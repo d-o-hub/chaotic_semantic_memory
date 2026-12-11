@@ -1641,3 +1641,26 @@ the tail, and run the range check *after* the last commit that changes the range
 pre-commit hook never sees a commit message, so `docs(plans): …` sailed through the hook
 and failed CI on `scope-enum`, `plans` not being a declared scope). The same shape
 applies to any per-item linter: a summary line at the bottom summarises the *last item*.
+
+## 2026-12-11 — A differential audit answers "is the index right?" cheaply
+
+`Bm25Index` keeps postings, the document vector, the id map, and `total_length`
+consistent across removals by swapping the last document into the freed slot and
+rewriting every posting index that pointed at it. Reading that code cannot prove
+it correct; a from-scratch reference scorer over 400 randomized add/remove/re-add
+steps can, and it runs in milliseconds with a fixed seed.
+
+Two things the audit taught, neither a product bug:
+
+- **Ties are not order.** The index breaks equal scores by storage slot, so a
+  reference that breaks them by insertion order disagrees on the *sequence* of
+  equal-scored documents. Comparing by (id, score) with an epsilon keeps the
+  audit honest; comparing positions would have failed on a correct index.
+- **Assertions need the empty case.** `avg_doc_length()` is 0.0 for an empty
+  index, while `tokens / 0` is NaN, so the naive expectation failed on a clean
+  state. An audit assertion is code too: it needs its own boundary case.
+
+The pass is the deliverable: `bm25/tests_differential.rs` now fails if a future
+removal change mis-attributes a term frequency to the swapped document — a bug
+that would score plausibly and rank wrongly, which is exactly the class a
+hand-written test misses.
