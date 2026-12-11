@@ -1664,3 +1664,16 @@ The pass is the deliverable: `bm25/tests_differential.rs` now fails if a future
 removal change mis-attributes a term frequency to the swapped document — a bug
 that would score plausibly and rank wrongly, which is exactly the class a
 hand-written test misses.
+
+## 2026-12-11 — A doc comment is a contract, and this one was wrong
+
+`hybrid::merge_results` documents "Duplicate IDs are merged by taking the maximum
+combined score" and implements "sum of the two weighted, normalized scores". The
+behaviour is right — fusion exists to reward agreement, and `max` would erase it —
+so the doc was the defect: the next maintainer to read it has a coin-flip choice
+between "fix the code" and "fix the comment", and one of those silently changes
+ranking.
+
+The exact-score test already pinned `0.6 * 1.0 + 0.4 * 1.0 = 1.0`; it now also
+asserts that the combined score exceeds `max(weight)` explicitly, so a change to
+`max` fails a test whose name says why rather than only shifting a float.

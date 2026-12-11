@@ -91,9 +91,14 @@ fn test_exact_merged_score_calculation() {
     let hdc = vec![("d1".into(), 1.2), ("d3".into(), 0.2), ("d4".into(), 0.7)];
     let merged = merge_results(&bm25, &hdc, weights, 10);
 
-    // d1: 0.6 * 1.0 + 0.4 * 1.0 = 1.0
+    // d1: 0.6 * 1.0 + 0.4 * 1.0 = 1.0 — the sum, not the maximum: a document
+    // matched by both signals must outrank one matched by either alone.
     let d1_score = merged.iter().find(|(id, _)| id == "d1").unwrap().1;
     assert!((d1_score - 1.0).abs() < 1e-6);
+    assert!(
+        d1_score > weights.0.max(weights.1),
+        "fusion must reward agreement between the two signals, not pick one"
+    );
 
     // d2: 0.6 * 0.0 + 0.0 = 0.0
     let d2_score = merged.iter().find(|(id, _)| id == "d2").unwrap().1;
