@@ -48,10 +48,11 @@ world_state:
   product_version: "0.3.9"           # main carries 0.3.9; 0.3.6/0.3.7/0.3.8 are on crates.io
   # `main_head` was removed with ci_all_checks_passed — read it from `git rev-parse
   # --short=8 origin/main` (or the ci-truth line above), never from this file.
-  tests_count: 1256                  # 2026-12-11: `scripts/coverage-report.sh inventory`
-                                     #   (tests/ 551, src/ 287, crates/*/src 383, crates/*/tests 33);
-                                     #   +10 unit tests for `persistence_retry` (ADR-0095).
-                                     #   1244 = 1247 - 3: #1075 removed three same-body duplicates.
+  tests_count: 1263                  # 2026-12-11: `scripts/coverage-report.sh inventory`
+                                     #   (tests/ 552, src/ 293, crates/*/src 385, crates/*/tests 33);
+                                     #   +7 for `update_concept_fields` (six lib contracts in
+                                     #   src/framework_ops_update_tests.rs, one CLI case).
+                                     #   1256 = 1244 + the BM25 differential audit's tests.
                                      #   The llm-context gate re-derives this from the tree (#1063),
                                      #   so stored copies cannot rot silently again.
   skills_count: 33                   # find .agents/skills -name SKILL.md | wc -l
@@ -188,6 +189,17 @@ world_state:
   no_default_features_is_lean: true             # no libsql/rayon in the no-default tree (ADR-0094)
   msrv_workspace_aligned: true                  # workspace rust-version 1.88 single-sourced
   persistence_disabled_false_success_removed: true  # disabled persistence rejects, never no-ops
+  combined_field_update_is_one_mutation: true   # 2026-12-11: `update_concept_fields` validates both
+                                     #   fields, then saves them in one `save_concept` call; both public
+                                     #   update methods delegate to it. `csm update <id>
+                                     #   --vector-from-text X --metadata Y` used to call
+                                     #   update_concept_vector and then update_concept_metadata: two
+                                     #   versions per command (the intermediate new-vector/old-metadata
+                                     #   state became a real history row) and, on a malformed Y, exit 5
+                                     #   over a database whose vector had already been replaced. Measured
+                                     #   before the fix with that exact command: vector_preview changed
+                                     #   and csm_versions went 1 -> 2. A rejected field must never leave a
+                                     #   half-applied concept behind.
   wasm_ci_release_artifact_identical: true      # CI and release both build release/web via build-wasm.sh
   performance_claims_have_current_artifacts: true  # plans/evidence/scale_2026_09_17
   critical_skill_evals_passing: true            # 2026-10-20: 5 skills x 4 cases = 20/20
@@ -376,7 +388,14 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: align_hybrid_fusion_contract   # 2026-12-11: `merge_results` summed a
+  action_last_completed: make_combined_concept_update_atomic   # 2026-12-11: one `csm update`
+                               #   touching vector and metadata is now one mutation. `update_concept_fields`
+                               #   validates both fields, then performs a single `save_concept`, so the
+                               #   command records one version instead of two and a rejected metadata
+                               #   payload no longer persists the accepted vector half. Proved before the
+                               #   fix with `csm update b1 --vector-from-text beta -m not-json`: exit 5,
+                               #   a changed vector_preview, and csm_versions 1 -> 2.
+                               #   Prior: align_hybrid_fusion_contract — `merge_results` summed a
                                #   document's two weighted scores while its doc claimed `max`;
                                #   the comment now states the sum and the exact-score test asserts
                                #   a both-signals document beats either single weight.

@@ -442,3 +442,56 @@ fn workflow_index_long_jsonl_and_query_returns_stable_json_identifier() {
         "private full-text index content must not leak into CLI JSON"
     );
 }
+
+#[test]
+fn failed_update_does_not_persist_the_vector_half() {
+    let d = db();
+    csm()
+        .arg("--database")
+        .arg(d.path())
+        .arg("inject")
+        .arg("half-applied")
+        .arg("--vector-source")
+        .arg("text")
+        .arg("-t")
+        .arg("alpha")
+        .assert()
+        .success();
+
+    let preview = |db: &std::path::Path| -> String {
+        let output = csm()
+            .arg("--database")
+            .arg(db)
+            .arg("get")
+            .arg("half-applied")
+            .arg("--output-format")
+            .arg("json")
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone();
+        let parsed: serde_json::Value = serde_json::from_slice(&output).unwrap();
+        parsed["vector_preview"].as_str().unwrap().to_string()
+    };
+
+    let before = preview(d.path());
+
+    csm()
+        .arg("--database")
+        .arg(d.path())
+        .arg("update")
+        .arg("half-applied")
+        .arg("--vector-from-text")
+        .arg("beta")
+        .arg("--metadata")
+        .arg("not-json")
+        .assert()
+        .failure();
+
+    assert_eq!(
+        preview(d.path()),
+        before,
+        "a rejected update must not persist the accepted vector half"
+    );
+}

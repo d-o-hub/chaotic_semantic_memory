@@ -3296,3 +3296,25 @@ rerun. #1135 merged as `f6ebd3e1`; #1137 follows with the memory-skill gate, AGE
 - Audit probes with no defect: `persistence_retry` wiring (10 transactional call
   sites), rollback-on-error in `save_concept_once`, WAL/busy_timeout/foreign_keys
   pragmas.
+
+## 2026-12-11 — `csm update` was neither atomic nor one version
+
+- Dogfooded the CLI against a copy of the skill-memory database:
+  `csm update b1 --vector-from-text beta -m 'not-json'` exited 5 **after**
+  persisting the new vector and recording version 2 — a failed command mutated
+  durable state. Traced to `run_update` calling `update_concept_vector` and then
+  `update_concept_metadata`: the same split also wrote two versions per combined
+  update (the new-vector/old-metadata state became a real history row).
+- Fix: `ChaoticSemanticFramework::update_concept_fields(id, Option<vector>,
+  Option<metadata>)` validates both fields, then performs one `save_concept` and
+  one in-memory apply; `update_concept_vector` / `update_concept_metadata`
+  delegate to it so the single-field paths keep their behaviour.
+- `src/cli/commands/update.rs` now parses and merges the metadata payload before
+  any write and issues one call.
+- Tests (+7; `tests_count` 1256 -> 1263 re-derived by
+  `scripts/coverage-report.sh inventory`): six lib contracts in
+  `src/framework_ops_update_tests.rs` (both fields land together, an empty update
+  is rejected, oversize metadata leaves the vector alone, unknown id is
+  `NotFound`, one version per call, a failed update never reaches the durable
+  rows) plus one CLI case asserting `vector_preview` is unchanged after a
+  rejected update.
