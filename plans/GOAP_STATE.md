@@ -48,7 +48,7 @@ world_state:
   product_version: "0.3.9"           # main carries 0.3.9; 0.3.6/0.3.7/0.3.8 are on crates.io
   # `main_head` was removed with ci_all_checks_passed — read it from `git rev-parse
   # --short=8 origin/main` (or the ci-truth line above), never from this file.
-  tests_count: 1254                  # 2026-12-05: `scripts/coverage-report.sh inventory`
+  tests_count: 1256                  # 2026-12-11: `scripts/coverage-report.sh inventory`
                                      #   (tests/ 551, src/ 287, crates/*/src 383, crates/*/tests 33);
                                      #   +10 unit tests for `persistence_retry` (ADR-0095).
                                      #   1244 = 1247 - 3: #1075 removed three same-body duplicates.
@@ -376,7 +376,11 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: bound_and_budget_the_mutation_sweep   # 2026-12-08.
+  action_last_completed: audit_bm25_removal_consistency   # 2026-12-11: differential audit of
+                               #   Bm25Index against a from-scratch BM25 scorer over 400 randomized
+                               #   add/remove/re-add steps, plus a structure-consistency sweep; no
+                               #   defect found, the guard is the deliverable
+                               #   (crates/csm-retrieval/src/bm25/tests_differential.rs).
                                #   Three PRs: #1130 -> 1fec7e51 and #1131 -> c136e0a0. The roast
                                #   (plans/PR_ROAST_2026_12_08.md) re-measured the issue's headline and
                                #   found the plan aimed at the wrong target: of shard 1's 14 `Timeout`

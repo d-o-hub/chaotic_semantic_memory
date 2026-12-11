@@ -3273,3 +3273,15 @@ Release with five CLI tarballs plus `SHA256SUMS` and the wasm tarball, npm
 green. `--failed` would not have been enough: skipped jobs never run on a failed-jobs
 rerun. #1135 merged as `f6ebd3e1`; #1137 follows with the memory-skill gate, AGENTS rule
 15 and the Phase 5 renumbering 16-20.
+
+## 2026-12-11 — BM25 removal consistency audited (differential guard)
+
+- Added `crates/csm-retrieval/src/bm25/tests_differential.rs`: a deterministic
+  reference BM25 scorer compared against the incremental index across 400
+  randomized add/remove/re-add steps, plus a structure sweep (no removed id in
+  results, `total_length` follows the live set, counts agree).
+- No product defect found; the guard is the deliverable. `tests_count`
+  re-derived to 1256 via `scripts/coverage-report.sh inventory`.
+- Also: revoked the legacy `CARGO_REGISTRY_TOKEN` Actions secret (issue #1070,
+  owner step), recorded on the issue; the closing criterion still needs one
+  release proven through OIDC only.
