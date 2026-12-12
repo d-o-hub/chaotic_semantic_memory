@@ -109,11 +109,9 @@ Stop the loop and escalate when:
 - Error type is unclassifiable
 - Fix requires architectural change
 - Multiple unrelated failures detected
-- The fix is a CI gate that reads a *generated* counter (`validate_llm_context.py`
-  compares `modules_under_loc_limit` against live `src/**/*.rs`, and `tests_count` against
-  `total_tests`/`tests_passing`): the number must be re-measured from the tree, not typed.
-  Count test registrations from harness output (`N passed; M filtered out`) — `grep
-  '#\[test\]'` is blind to `#[tokio::test]` and `#[test_case]`.
+- Generated context fails validation. Check the named source, catalog or path with
+  `python3 tests/validate_llm_context.py`. Never insert counters into the template.
+  For test results, use the test runner output from the same commit.
 
 ## Example Usage
 

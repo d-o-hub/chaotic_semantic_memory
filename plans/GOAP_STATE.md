@@ -23,12 +23,10 @@ world_state:
   project_initialized: true
   dependencies_added: true
   core_modules_created: true
-  tests_passing: true
   benchmarks_exist: true
   wasm_compiles: true
   binary_built: true
   documentation_complete: true       # 2026-10-20: MCP, exports, OTLP and same-SHA release docs reconciled
-  validated: true                    # 2026-10-22: scripts/validate.sh rc 0 + harness-check.sh all rc 0
   # CI truth is NOT stored here (no `ci_all_checks_passed`, no `main_head`) — both are
   # per-head facts that go stale the moment `main` moves, and a stored copy asserts what
   # was believed, not what happened: on 2026-11-05 the flag sat at a green run three heads
@@ -42,24 +40,14 @@ world_state:
   # are open (#903/#969) — that is the drain check refusing, not a failed CI. A red whose
   # log shows a runner cache collision or a magic-nix-cache 418 is infra: re-run the attempt
   # first (proved 2026-11-05, when attempt 2 of push run 42041881050 cleared on its own).
-  loc_gate_verified: true            # all first-party src/ and crates/ files <= 500 LOC
 
   # ── Canonical metrics (update in place with a date comment) ──
   product_version: "0.3.9"           # main carries 0.3.9; 0.3.6/0.3.7/0.3.8 are on crates.io
   # `main_head` was removed with ci_all_checks_passed — read it from `git rev-parse
   # --short=8 origin/main` (or the ci-truth line above), never from this file.
-  tests_count: 1256                  # 2026-12-11: `scripts/coverage-report.sh inventory`
-                                     #   (tests/ 551, src/ 287, crates/*/src 383, crates/*/tests 33);
-                                     #   +10 unit tests for `persistence_retry` (ADR-0095).
-                                     #   1244 = 1247 - 3: #1075 removed three same-body duplicates.
-                                     #   The llm-context gate re-derives this from the tree (#1063),
-                                     #   so stored copies cannot rot silently again.
-  skills_count: 33                   # find .agents/skills -name SKILL.md | wc -l
+  # Live tree metrics come from python3 scripts/generate_llm_context.py --format yaml.
   coverage_lines_percent: 74         # 2026-09-18: llvm-cov --workspace --lib --tests --branch
   coverage_branches_percent: 64      # same run; --tests matters (unit-only targets measure 68/53)
-  adr_registry_count: 104            # 2026-11-27: ADR-0106 added (registry rows)
-  adr_disk_count: 103                # unique ids on disk (104 files; ADR-0024 has two)
-  integration_test_files: 73         # ls tests/*.rs | wc -l
 
   # ── Plans pointers ────────────────────────────────────────────
   plans_active_index: "plans/README.md"
@@ -188,6 +176,17 @@ world_state:
   no_default_features_is_lean: true             # no libsql/rayon in the no-default tree (ADR-0094)
   msrv_workspace_aligned: true                  # workspace rust-version 1.88 single-sourced
   persistence_disabled_false_success_removed: true  # disabled persistence rejects, never no-ops
+  combined_field_update_is_one_mutation: true   # 2026-12-11: `update_concept_fields` validates both
+                                     #   fields, then saves them in one `save_concept` call; both public
+                                     #   update methods delegate to it. `csm update <id>
+                                     #   --vector-from-text X --metadata Y` used to call
+                                     #   update_concept_vector and then update_concept_metadata: two
+                                     #   versions per command (the intermediate new-vector/old-metadata
+                                     #   state became a real history row) and, on a malformed Y, exit 5
+                                     #   over a database whose vector had already been replaced. Measured
+                                     #   before the fix with that exact command: vector_preview changed
+                                     #   and csm_versions went 1 -> 2. A rejected field must never leave a
+                                     #   half-applied concept behind.
   wasm_ci_release_artifact_identical: true      # CI and release both build release/web via build-wasm.sh
   performance_claims_have_current_artifacts: true  # plans/evidence/scale_2026_09_17
   critical_skill_evals_passing: true            # 2026-10-20: 5 skills x 4 cases = 20/20
@@ -376,7 +375,14 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: align_hybrid_fusion_contract   # 2026-12-11: `merge_results` summed a
+  action_last_completed: make_combined_concept_update_atomic   # 2026-12-11: one `csm update`
+                               #   touching vector and metadata is now one mutation. `update_concept_fields`
+                               #   validates both fields, then performs a single `save_concept`, so the
+                               #   command records one version instead of two and a rejected metadata
+                               #   payload no longer persists the accepted vector half. Proved before the
+                               #   fix with `csm update b1 --vector-from-text beta -m not-json`: exit 5,
+                               #   a changed vector_preview, and csm_versions 1 -> 2.
+                               #   Prior: align_hybrid_fusion_contract — `merge_results` summed a
                                #   document's two weighted scores while its doc claimed `max`;
                                #   the comment now states the sum and the exact-score test asserts
                                #   a both-signals document beats either single weight.
