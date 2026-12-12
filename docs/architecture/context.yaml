@@ -128,7 +128,7 @@ architecture:
         - FrameworkStats
 
     - name: cli
-      file: src/cli/
+      file: src/cli/mod.rs
       purpose: Command-line interface (csm binary)
       public_types:
         - CliArgs
