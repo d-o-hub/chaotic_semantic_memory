@@ -1677,3 +1677,23 @@ ranking.
 The exact-score test already pinned `0.6 * 1.0 + 0.4 * 1.0 = 1.0`; it now also
 asserts that the combined score exceeds `max(weight)` explicitly, so a change to
 `max` fails a test whose name says why rather than only shifting a float.
+
+## 2026-12-11 — A failed command must not have written anything
+
+`csm update <id> --vector-from-text X --metadata not-json` printed "invalid
+metadata JSON" and exited 5. The database had the new vector and a new version:
+the command applied its first half and then validated the second. Exit code and
+durable state disagreed, and no test looked at what a *failing* command leaves
+behind.
+
+The rule generalises past this command: **validate every field of a request
+before applying any of it**, and make a multi-field path one durable mutation
+instead of two calls that happen to run in sequence. The version row was the
+sharpest detector — it published the half-applied state as history, and the
+same split showed a second symptom (two versions per combined update) that no
+green test could see.
+
+Worth keeping too: the defect came from dogfooding the CLI against a copy of the
+skill-memory database, not from reading code. Grepping for arithmetic underflow
+(`top_k - 1`, `len() - 1`) found only defended sites; the real bug was a caller
+ordering two writes around a fallible parse.

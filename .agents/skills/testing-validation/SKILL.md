@@ -95,16 +95,11 @@ Use separate test files in `tests/` for:
 
 ## LOC Enforcement
 
-Every Rust file under `src/` and `crates/` must be ≤ 500 lines. Run `scripts/loc-check.sh` to verify.
-
-`loc-check.sh` judges each file and knows nothing about the aggregate.
-`docs/architecture/context.yaml` → `current_status.modules_under_loc_limit` is compared against a live
-`src/**/*.rs` file count by `tests/validate_llm_context.py`, so **adding or removing any `src/*.rs` file
-means bumping that counter in the same commit** (measured 2026-10-29: a new `src/framework_decay_guard_
-tests.rs` module left the declaration at 114/114 while the tree held 115 files). The pre-commit hook does
-not run this gate and `scripts/validate.sh` runs it late and fail-fast — so every stage after it is
-unverified too, and the drift costs a whole CI cycle rather than a warning. After adding a file, the
-cheap check is `python3 tests/validate_llm_context.py`.
+Run `python3 tests/validate_llm_context.py` to check Rust files in `src/` and
+`crates/`, excluding build output under `target/`. The limit comes from
+`max_loc_per_file` in `docs/architecture/context.yaml`. Adding a compliant file
+requires no counter edits. Use `python3 scripts/generate_llm_context.py --format yaml`
+to inspect the inventory. Only a test run provides pass or failure evidence.
 
 ## Documentation Link & Command Validation
 

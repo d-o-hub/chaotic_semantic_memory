@@ -2,23 +2,7 @@
 # =============================================================================
 # test-validate-llm-context.sh — fixture for tests/validate_llm_context.py
 # =============================================================================
-# Issue #828: docs/architecture/context.yaml drifted for months (skills 19/33,
-# ADRs 16/95, active_wave 11/33, tests 134/1044, two dead key-file paths) and
-# nothing read it. The validator now compares every counter and path against
-# live sources; this fixture proves each failure direction on a synthetic tree
-# so the gate cannot rot into a pass-for-the-wrong-reason check.
-#
-# Cases: a consistent tree passes; each corrupted counter (skills total,
-# category vs CATALOG.md, ADR count, active_wave, tests_count — both the
-# stored-copy and the tree-divergence shapes), a dead key-file path, a
-# directory-shaped key-file path (exists, but is not a file), a dead
-# module path, a wrong LOC-coverage count, an on-disk skill surplus, and a
-# missing context.yaml each fail (rc 1, or rc 2 for the missing input). The
-# synthetic tree carries 42 real `#[test]` fns because the test-count check
-# derives its live value from the tree (2026-11-25, issue #1063) — a consistent
-# case with no tests on disk would pass for the wrong reason. Without PyYAML
-# the fixture SKIPS loudly — NOT A PASS.
-# =============================================================================
+# Exercise live discovery and failure paths in a disposable checkout.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -37,7 +21,7 @@ fi
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "${TMP_DIR}"' EXIT
-TREE="${TMP_DIR}/tree"
+TREE="${TMP_DIR}/src/tests/tree"
 
 PASSED=0
 FAILED=0
@@ -52,9 +36,6 @@ write_tree() {
            "${TREE}/plans/adr" \
            "${TREE}/src"
 
-  # The fixture's two src files carry the 42 `#[test]` fns the counter claims
-  # (21 each): the tests_count check derives its live value from the tree, so
-  # the positive case has to hold against real inventory input (#1063).
   : > "${TREE}/src/x.rs"
   for i in $(seq 0 20); do
     printf '#[test]\nfn fixture_test_%02d() {}\n\n' "${i}" >> "${TREE}/src/x.rs"
@@ -67,7 +48,7 @@ write_tree() {
   : > "${TREE}/plans/adr/0002-b.md"
   # The registry *file* is what key_files.adrs points at; the directory above is
   # only the ADR storage the count derives from (#1076).
-  : > "${TREE}/plans/ADR_REGISTRY.md"
+  printf '| 0001 | one |\n| 0002 | two |\n' > "${TREE}/plans/ADR_REGISTRY.md"
   for skill in alpha beta gamma; do
     : > "${TREE}/.agents/skills/${skill}/SKILL.md"
   done
@@ -75,7 +56,6 @@ write_tree() {
   cat > "${TREE}/plans/GOAP_STATE.md" <<'EOF'
 world_state:
   active_wave: 7
-  tests_count: 42              # trailing comments are part of the format
 EOF
 
   cat > "${TREE}/.agents/skills/CATALOG.md" <<'EOF'
@@ -138,16 +118,9 @@ key_files:
   adrs:
     - path: plans/ADR_REGISTRY.md
       purpose: ADR registry index
-      count: 2
 
 skills:
   catalog: .agents/skills/CATALOG.md
-  total_count: 3
-  categories:
-    - name: core
-      count: 2
-    - name: swarm
-      count: 1
 
 validation:
   gates:
@@ -181,13 +154,6 @@ workflow:
     - step: 5
       action: five
 
-current_status:
-  active_wave: 7
-  swarm_groups: 1
-  total_tests: 42
-  tests_passing: 42
-  modules_under_loc_limit: 2/2
-
 guardrails:
   - Never create unused code
 EOF
@@ -218,45 +184,65 @@ echo "🧪 Running LLM context drift gate fixture..."
 write_tree
 check_case "consistent tree passes" 0
 
-# 2. Declared skill total disagrees with the disk.
-write_tree
-sed -i 's/^  total_count: 3$/  total_count: 4/' "${TREE}/docs/architecture/context.yaml"
-check_case "skills total mismatch fails" 1
-
-# 3. On-disk skill surplus (the 19-vs-33 shape).
+# Add compliant files without editing the static template. Include a nested
+# tests directory and build output to catch duplicate and out-of-scope counts.
+mkdir -p "${TREE}/crates/a/src/tests" "${TREE}/crates/a/target/src" "${TREE}/tests"
+printf '#[tokio::test]\nasync fn added() {}\n' > "${TREE}/crates/a/src/tests/z.rs"
+printf '#[test]\nfn added() {}\n' > "${TREE}/tests/z.rs"
+: > "${TREE}/plans/adr/0002-second.md"
+mkdir -p "${TREE}/docs/adr"
+: > "${TREE}/docs/adr/0003-extra.md"
+sed -i 's/active_wave: 7/active_wave: 8/' "${TREE}/plans/GOAP_STATE.md"
+seq 500 > "${TREE}/src/boundary.rs"
+seq 501 > "${TREE}/crates/a/target/src/ignored.rs"
+check_case "source, test, ADR and wave changes need no counter edits" 0
+generate() {
+  python3 "${SCRIPT_DIR}/generate_llm_context.py" --repo-root "${TREE}" --format yaml
+}
+generate > "${TMP_DIR}/context"
+generate > "${TMP_DIR}/repeat"
+cmp "${TMP_DIR}/context" "${TMP_DIR}/repeat"
+python3 - "${TMP_DIR}/context" <<'PYTEST'
+import sys
+import yaml
+with open(sys.argv[1]) as f:
+    data = yaml.safe_load(f)
+status = data["current_status"]
+assert status["total_tests"] == 44 and "tests_passing" not in status
+assert status["integration_test_files"] == 1
+assert status["modules_under_loc_limit"] == "4/4"
+assert status["active_wave"] == 8 and status["swarm_groups"] == 1
+assert status["adr_registry_rows"] == 2 and status["adr_unique_ids"] == 3
+assert data["key_files"]["adrs"][0]["count"] == 3
+assert data["skills"]["total_count"] == 3
+PYTEST
+printf '501' >> "${TREE}/src/boundary.rs"
+check_case "unterminated line 501 fails" 1
+seq 501 > "${TREE}/crates/a/src/tests/z.rs"
+rm "${TREE}/src/boundary.rs"
+check_case "oversized crate source fails" 1
 write_tree
 mkdir -p "${TREE}/.agents/skills/delta"
 : > "${TREE}/.agents/skills/delta/SKILL.md"
 check_case "extra skill on disk fails" 1
-
-# 4. Category count disagrees with its CATALOG.md header.
 write_tree
-sed -i '/^    - name: core$/{n;s/^      count: 2$/      count: 3/}' "${TREE}/docs/architecture/context.yaml"
-check_case "category vs CATALOG.md mismatch fails" 1
-
-# 5. ADR count disagrees with plans/adr/.
+sed -i 's/## Core (2)/## Core (1)/' "${TREE}/.agents/skills/CATALOG.md"
+check_case "bad catalog fails" 1
 write_tree
-sed -i '/^  adrs:$/{n;n;n;s/^      count: 2$/      count: 9/}' "${TREE}/docs/architecture/context.yaml"
-check_case "ADR count mismatch fails" 1
-
-# 6. active_wave disagrees with GOAP_STATE.md.
+sed -i 's/value: 500/value: 0/' "${TREE}/docs/architecture/context.yaml"
+check_case "invalid LOC policy fails" 1
 write_tree
-sed -i 's/^  active_wave: 7$/  active_wave: 8/' "${TREE}/docs/architecture/context.yaml"
-check_case "active_wave mismatch fails" 1
-
-# 7. Any test counter disagrees with GOAP_STATE.md tests_count.
+rm -rf "${TREE}/plans/adr"
+check_case "missing ADR directory fails" 1
 write_tree
-sed -i 's/^  tests_passing: 42$/  tests_passing: 41/' "${TREE}/docs/architecture/context.yaml"
-check_case "tests_passing mismatch fails" 1
-
+sed -i '/active_wave/d' "${TREE}/plans/GOAP_STATE.md"
+check_case "missing active wave fails" 1
 write_tree
-sed -i 's/^  tests_count: 42.*$/  tests_count: 43/' "${TREE}/plans/GOAP_STATE.md"
-check_case "GOAP tests_count moved fails" 1
-
-# 7c. The tree disagrees with both stored counters (the 1192-vs-1244 shape).
+echo '  tests_count: 42' >> "${TREE}/plans/GOAP_STATE.md"
+check_case "stored GOAP inventory fails" 1
 write_tree
-printf '#[test]\nfn fixture_test_extra() {}\n' >> "${TREE}/src/y.rs"
-check_case "tree vs stored tests_count mismatch fails" 1
+echo 'current_status: {tests_passing: 42}' >> "${TREE}/docs/architecture/context.yaml"
+check_case "stored status fails" 1
 
 # 8. A dead key-file path (the plans/SWARM_COORDINATION.md shape).
 write_tree
@@ -274,11 +260,6 @@ check_case "directory key-file path fails" 1
 write_tree
 sed -i 's|^      file: src/x.rs$|      file: src/nope.rs|' "${TREE}/docs/architecture/context.yaml"
 check_case "dead module path fails" 1
-
-# 10. modules_under_loc_limit disagrees with the src/**/*.rs count.
-write_tree
-sed -i 's|^  modules_under_loc_limit: 2/2$|  modules_under_loc_limit: 3/3|' "${TREE}/docs/architecture/context.yaml"
-check_case "LOC coverage mismatch fails" 1
 
 # 11. Missing context.yaml is an explicit error (rc 2), not a silent pass.
 write_tree

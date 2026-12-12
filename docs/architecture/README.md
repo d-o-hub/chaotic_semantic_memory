@@ -14,12 +14,6 @@ Machine-optimized context with:
 - Validation gates
 - Performance targets
 
-**Why YAML for LLMs:**
-- 4.6x more compact than AGENTS.md
-- 56x more compact than draw.io XML
-- 100% parsing accuracy in validation tests
-- Direct access to key-value pairs
-
 ### Tier 2: Visual Diagram (For Humans)
 **File**: `agents-context.drawio`
 
@@ -31,7 +25,24 @@ Visual representation of AGENTS.md context with:
 
 ## For LLM APIs
 
-**Primary source**: `context.yaml`
+Use Python 3 and PyYAML from the repository root.
+
+```bash
+python3 scripts/generate_llm_context.py --format yaml
+```
+
+The command writes the complete document to stdout. The checked-in YAML holds
+architecture and policy. Format 2 adds live fields during generation only.
+Read `current_status.total_tests` as a source inventory of Rust test functions.
+Parameterized cases and feature selection can change the number actually run.
+The generator omits `tests_passing` and `performance_gates`. Use the test and
+benchmark output for the commit being reviewed. For main CI, run
+`scripts/goap-orchestrator.sh status`.
+
+The LOC check covers regular Rust files in `src/` and `crates/`, skipping
+`target/`. Skill categories come from the generated catalog. The ADR file
+count under `plans/adr/`, unique IDs across `plans/adr/` and `docs/adr/`, and registry rows can differ because multiple
+files may share an ID and a superseded decision may have no file.
 
 Example understanding:
 ```yaml
@@ -43,12 +54,6 @@ constraints:
       value: "libsql"
       forbidden: "turso-client"
 ```
-
-**Key advantages**:
-- Instant constraint lookup
-- No parsing overhead
-- Structured relationships
-- Validated: 9/9 tests pass (100%)
 
 ## For Human Developers
 
@@ -70,16 +75,14 @@ View in draw.io:
 
 ## Validation
 
-Test LLM understanding:
 ```bash
 python3 tests/validate_llm_context.py
+bash scripts/test-validate-llm-context.sh
 ```
 
-Expected output: 15/15 tests passed (100%). The same validator is the drift gate
-for this artifact: `scripts/validate.sh` runs it, so every counter in
-`context.yaml` (skills, ADRs, active_wave, tests, LOC coverage) and every path
-it lists must match live sources; `scripts/test-validate-llm-context.sh` proves
-each failure direction on a synthetic tree.
+The validator checks generated context, source limits and referenced files.
+The fixture changes the tree without refreshing the template and exercises
+missing inputs, stale declarations and oversized files.
 
 ---
 

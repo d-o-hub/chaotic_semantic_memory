@@ -8,7 +8,6 @@ if [[ -f "${SCRIPT_DIR}/lib/lint_cache.sh" ]]; then
     source "${SCRIPT_DIR}/lib/lint_cache.sh"
 fi
 
-MAX_SRC_LOC=500
 WASM_TARGET="wasm32-unknown-unknown"
 
 # A cached libduckdb-sys tree without `.complete` makes the next build abort in
@@ -140,9 +139,10 @@ cargo test -p csm-chaos --no-default-features \
   --features experimental-neural-circuit,experimental-coupled-lorenz,experimental-voronoi-lsh,experimental-ils3d \
   --no-run
 
-echo "==> Source file LOC gate (< ${MAX_SRC_LOC})"
+MAX_SRC_LOC="$(python3 "${SCRIPT_DIR}/generate_llm_context.py" --loc-limit)"
+echo "==> Source file LOC gate (<= ${MAX_SRC_LOC})"
 while IFS= read -r -d '' file; do
-  loc="$(wc -l < "${file}")"
+  loc="$(awk 'END {print NR}' "${file}")"
   if [[ "${loc}" -gt "${MAX_SRC_LOC}" ]]; then
     echo "LOC gate failed: ${file} has ${loc} lines"
     exit 1
@@ -511,12 +511,7 @@ else
   echo "SKIPPED — NOT A PASS: python3 has no tomllib; intra-workspace version pins went unchecked"
 fi
 
-# LLM context drift gate (#828): docs/architecture/context.yaml carried stale
-# counters for months (skills 19/33, ADRs 16/95, active_wave 11/33, tests
-# 134/1044) and two dead key-file paths, and nothing read the file. The
-# validator now compares every counter and path against live sources; the
-# fixture proves each failure direction. PyYAML is the one dependency
-# (apt python3-yaml ships it in the CI lint job).
+# Generate counters from the checkout and validate the remaining references.
 echo "==> LLM context drift gate (docs/architecture/context.yaml)"
 _CSM_REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 if python3 -c 'import yaml' 2>/dev/null; then

@@ -204,57 +204,50 @@ impl ChaoticSemanticFramework {
     }
 
     /// Update a concept's vector.
-    #[instrument(err, skip(self), fields(id))]
+    #[instrument(err, skip(self, vector), fields(id))]
     pub async fn update_concept_vector(&self, id: &str, vector: HVec10240) -> Result<()> {
-        Self::validate_concept_id(id)?;
-        let _mutation = self.mutation_coordinator.lock().await;
-        let ns = self.namespace().await;
-        let mut updated = {
-            let sing = self.singularity.read().await;
-            sing.get(&ns, id)
-                .cloned()
-                .ok_or_else(|| MemoryError::NotFound {
-                    entity: "Concept".to_string(),
-                    id: id.to_string(),
-                })?
-        };
-        updated.vector = vector;
-        updated.modified_at = unix_now_secs();
-
-        if let Some(persistence) = &self.persistence {
-            persistence.save_concept(&ns, &updated).await?;
-        }
-        let apply_result = self.singularity.write().await.inject(&ns, updated.clone());
-        if let Err(error) = apply_result {
-            if self.persistence.is_some() {
-                if let Err(reload) = self.reload_namespace_from_rows(&ns).await {
-                    return Err(MemoryError::database(format!(
-                        "post-commit vector update failed ({error}); namespace reconciliation failed ({reload})"
-                    )));
-                }
-                return Err(MemoryError::database(format!(
-                    "post-commit vector update failed ({error}); namespace was reloaded from durable rows"
-                )));
-            }
-            return Err(error);
-        }
-        self.emit_event(MemoryEvent::ConceptUpdated {
-            id: id.to_string(),
-            timestamp: updated.modified_at,
-        })
-        .await;
-        Ok(())
+        self.update_concept_fields(id, Some(vector), None).await
     }
 
     /// Update a concept's metadata.
-    #[instrument(err, skip(self), fields(id))]
+    #[instrument(err, skip(self, metadata), fields(id))]
     pub async fn update_concept_metadata(
         &self,
         id: &str,
         metadata: std::collections::HashMap<String, serde_json::Value>,
     ) -> Result<()> {
+        self.update_concept_fields(id, None, Some(metadata)).await
+    }
+
+    /// Update a concept's vector and/or metadata as a single durable mutation.
+    ///
+    /// Both fields are validated before anything is written and land in one
+    /// `save_concept` call, so a rejected field leaves the concept untouched and
+    /// a combined update records exactly one history version. Splitting the work
+    /// across [`Self::update_concept_vector`] and [`Self::update_concept_metadata`]
+    /// does neither: `csm update <id> --vector-from-text X --metadata Y` used to
+    /// save the vector, then fail on a malformed `Y`, leaving a half-applied
+    /// concept, a phantom intermediate version, and a non-zero exit code against
+    /// a mutated database.
+    #[instrument(err, skip(self, vector, metadata), fields(id))]
+    pub async fn update_concept_fields(
+        &self,
+        id: &str,
+        vector: Option<HVec10240>,
+        metadata: Option<std::collections::HashMap<String, serde_json::Value>>,
+    ) -> Result<()> {
         Self::validate_concept_id(id)?;
-        Self::validate_metadata_bytes(&metadata, self.config.max_metadata_bytes)?;
+        if vector.is_none() && metadata.is_none() {
+            return Err(MemoryError::InvalidInput {
+                field: "update".to_string(),
+                reason: "at least one of vector or metadata is required".to_string(),
+            });
+        }
+        if let Some(ref metadata) = metadata {
+            Self::validate_metadata_bytes(metadata, self.config.max_metadata_bytes)?;
+        }
+        let metadata_changed = metadata.is_some();
+
         let _mutation = self.mutation_coordinator.lock().await;
         let ns = self.namespace().await;
         let mut updated = {
@@ -266,7 +259,12 @@ impl ChaoticSemanticFramework {
                     id: id.to_string(),
                 })?
         };
-        updated.metadata = metadata;
+        if let Some(vector) = vector {
+            updated.vector = vector;
+        }
+        if let Some(metadata) = metadata {
+            updated.metadata = metadata;
+        }
         updated.modified_at = unix_now_secs();
 
         if let Some(persistence) = &self.persistence {
@@ -277,16 +275,18 @@ impl ChaoticSemanticFramework {
             if self.persistence.is_some() {
                 if let Err(reload) = self.reload_namespace_from_rows(&ns).await {
                     return Err(MemoryError::database(format!(
-                        "post-commit metadata update failed ({error}); namespace reconciliation failed ({reload})"
+                        "post-commit concept update failed ({error}); namespace reconciliation failed ({reload})"
                     )));
                 }
                 return Err(MemoryError::database(format!(
-                    "post-commit metadata update failed ({error}); namespace was reloaded from durable rows"
+                    "post-commit concept update failed ({error}); namespace was reloaded from durable rows"
                 )));
             }
             return Err(error);
         }
-        self.invalidate_text_index(&ns).await;
+        if metadata_changed {
+            self.invalidate_text_index(&ns).await;
+        }
         self.emit_event(MemoryEvent::ConceptUpdated {
             id: id.to_string(),
             timestamp: updated.modified_at,

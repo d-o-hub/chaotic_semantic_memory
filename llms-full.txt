@@ -3117,6 +3117,7 @@ impl ChaoticSemanticFramework {
     pub fn probe_batch_cached(&self, queries: &[HVec10240], top_k: usize) -> Result<Vec<Arc<[(String, f32)]>>>;
     pub fn update_concept_vector(&self, id: &str, vector: HVec10240) -> Result<()>;
     pub fn update_concept_metadata(&self, id: &str, metadata: std::collections::HashMap<String, serde_json::Value>) -> Result<()>;
+    pub fn update_concept_fields(&self, id: &str, vector: Option<HVec10240>, metadata: Option<std::collections::HashMap<String, serde_json::Value>>) -> Result<()>;
     pub fn disassociate(&self, from: &str, to: &str) -> Result<()>;
     pub fn clear_associations(&self, id: &str) -> Result<()>;
     pub fn clear_similarity_cache(&self);
@@ -3143,6 +3144,8 @@ impl ChaoticSemanticFramework {
 ## src/framework_ops_import_tests.rs
 
 ## src/framework_ops_tests.rs
+
+## src/framework_ops_update_tests.rs
 
 ## src/framework_persistence.rs
 

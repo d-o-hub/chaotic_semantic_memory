@@ -36,52 +36,41 @@ pub async fn run_update(
         .map_err(|e| CliError::Persistence(format!("failed to check concept: {e}")))?
         .ok_or_else(|| CliError::Input(format!("concept '{}' not found", args.concept_id)))?;
 
-    // Update vector if requested
-    if let Some(ref text) = args.vector_from_text {
+    let new_vector = args.vector_from_text.as_ref().map(|text| {
         let encoder = if args.code_aware {
             TextEncoder::new_code_aware()
         } else {
             TextEncoder::new()
         };
-        let new_vector = encoder.encode(text);
+        encoder.encode(text)
+    });
 
-        framework
-            .update_concept_vector(&args.concept_id, new_vector)
-            .await
-            .map_err(|e| {
-                CliError::Persistence(format!(
-                    "failed to update vector for '{}': {e}",
-                    args.concept_id
-                ))
-            })?;
-    }
+    // Parse the metadata payload before any write: `csm update` must not persist
+    // the vector half of the request and then fail on a malformed metadata half.
+    let new_metadata = match args.metadata.as_ref() {
+        None => None,
+        Some(metadata_json) => {
+            let parsed: HashMap<String, serde_json::Value> = serde_json::from_str(metadata_json)
+                .map_err(|e| CliError::Validation(format!("invalid metadata JSON: {e}")))?;
+            Some(if args.replace_metadata {
+                parsed
+            } else {
+                // Merge with existing metadata
+                let mut merged = existing.metadata.clone();
+                for (key, value) in parsed {
+                    merged.insert(key, value);
+                }
+                merged
+            })
+        }
+    };
 
-    // Update metadata if requested
-    if let Some(ref metadata_json) = args.metadata {
-        let new_metadata: HashMap<String, serde_json::Value> = serde_json::from_str(metadata_json)
-            .map_err(|e| CliError::Validation(format!("invalid metadata JSON: {e}")))?;
-
-        let final_metadata = if args.replace_metadata {
-            new_metadata
-        } else {
-            // Merge with existing metadata
-            let mut merged = existing.metadata.clone();
-            for (key, value) in new_metadata {
-                merged.insert(key, value);
-            }
-            merged
-        };
-
-        framework
-            .update_concept_metadata(&args.concept_id, final_metadata)
-            .await
-            .map_err(|e| {
-                CliError::Persistence(format!(
-                    "failed to update metadata for '{}': {e}",
-                    args.concept_id
-                ))
-            })?;
-    }
+    framework
+        .update_concept_fields(&args.concept_id, new_vector, new_metadata)
+        .await
+        .map_err(|e| {
+            CliError::Persistence(format!("failed to update '{}': {e}", args.concept_id))
+        })?;
 
     match format {
         crate::cli::args::OutputFormat::Json => {

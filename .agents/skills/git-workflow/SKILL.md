@@ -151,10 +151,8 @@ instinct to rebase it onto a moved `main` is the wrong one. Protocol used for th
    `searchable_text` metadata insert. The right answer was `main`'s structure with the branch's insert
    re-applied inside it. For every conflicted file ask: does either side contain something the other
    does not know about, and which side is `main`?
-4. **Re-measure the counters after the merge, not before.** `docs/architecture/context.yaml`
-   `total_tests`/`tests_passing` and `plans/GOAP_STATE.md` `tests_count` must agree with each other and
-   `modules_under_loc_limit` must equal the live `src/**/*.rs` count
-   (`tests/validate_llm_context.py:263`); a merge that adds test files moves all of them.
+4. Run `python3 tests/validate_llm_context.py` against the merged checkout. The generator
+   derives file, test, skill and ADR counts. Keep those values out of merge resolutions.
 5. **Prove the merged tree, do not assert it.** A stage that aborts early (`SCRIPT_CATALOG` drift stops
    `validate.sh` *before* clippy and the suite) leaves a "both sides' tests pass" claim resting on a
    partial run. Run the whole suite on the merged head and read `N passed; M failed` from the harness
