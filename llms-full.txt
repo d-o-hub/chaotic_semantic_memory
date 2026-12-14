@@ -3091,6 +3091,8 @@ impl FrameworkMetrics {
 }
 ```
 
+## src/framework_namespace_delete_tests.rs
+
 ## src/framework_namespaces.rs
 
 ### impl ChaoticSemanticFramework
@@ -3620,6 +3622,7 @@ impl Persistence {
     pub fn apply_migrations(&self, _target_version: i64) -> Result<()>;
     pub fn list_namespaces(&self) -> Result<Vec<String>>;
     pub fn clear_namespace(&self, _ns: &str) -> Result<()>;
+    pub fn clear_namespace_counted(&self, _ns: &str) -> Result<usize>;
 }
 ```
 

@@ -12,6 +12,8 @@ mod persistence_absence;
 #[cfg(all(feature = "persistence", not(target_arch = "wasm32")))]
 mod persistence_bridge;
 #[cfg(all(feature = "persistence", not(target_arch = "wasm32")))]
+mod persistence_clear;
+#[cfg(all(feature = "persistence", not(target_arch = "wasm32")))]
 mod persistence_concepts;
 #[cfg(all(feature = "persistence", not(target_arch = "wasm32")))]
 mod persistence_index;
