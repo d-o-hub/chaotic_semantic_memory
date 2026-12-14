@@ -148,6 +148,12 @@ pub async fn create_framework_advanced(
     ns: &str,
     ttl_cleanup_interval_seconds: u64,
 ) -> Result<ChaoticSemanticFramework> {
+    // Refuse an invalid namespace before storage is opened. The builder stores
+    // the value verbatim and `build()` validates it too, but every command here
+    // would otherwise reach the database first (#1147).
+    ChaoticSemanticFramework::validate_namespace(ns).map_err(|e| {
+        CliError::Validation(format!("invalid namespace '{}': {e}", ns.escape_debug()))
+    })?;
     let mut builder = ChaoticSemanticFramework::builder();
     // `TtlConfig::default()` is what the builder would use anyway, so writing
     // the interval here is a no-op for every command that passes 0.
