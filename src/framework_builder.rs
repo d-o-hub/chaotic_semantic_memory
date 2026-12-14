@@ -118,16 +118,16 @@ impl FrameworkBuilder {
         Self::default()
     }
 
+    /// Select the namespace this framework opens on.
+    ///
+    /// The value is stored verbatim and validated by [`Self::build`] before any
+    /// storage is opened (#1147). It used to be validated *here* with a warning
+    /// and a silent fallback to the previous selection — `_default` for a fresh
+    /// builder — so `csm delete --namespace <129 bytes> <id>` deleted the record
+    /// from `_default` instead of refusing. A rejected namespace now leaves no
+    /// framework to act on, matching [`ChaoticSemanticFramework::set_namespace`].
     pub fn with_namespace(mut self, ns: impl Into<String>) -> Self {
-        let ns = ns.into();
-        if let Err(e) = ChaoticSemanticFramework::validate_namespace(&ns) {
-            warn!(
-                "invalid namespace supplied to builder ({}), keeping default",
-                e
-            );
-        } else {
-            self.namespace = ns;
-        }
+        self.namespace = ns.into();
         self
     }
 
@@ -344,6 +344,10 @@ impl FrameworkBuilder {
     }
 
     pub async fn build(self) -> Result<ChaoticSemanticFramework> {
+        // Validate the namespace before anything is opened: a fallback to the
+        // previous selection would act on a namespace the caller never named
+        // (#1147).
+        ChaoticSemanticFramework::validate_namespace(&self.namespace)?;
         Reservoir::validate_params(
             self.config.reservoir_size,
             self.config.reservoir_input_size,
