@@ -1721,3 +1721,29 @@ true about the *variable* and false about the *run*. Any passthrough that can ca
 destructive flag turns a gate into decoration; make the passthrough an allowlist and assert
 the child is never invoked on refusal.
 
+
+## 2026-12-14 — The lint gate runs *before* the push, and the hook stages nothing for you
+
+Two avoidable red `commitlint` contexts in one session, both from writing a commit message
+without running the gate that reads it:
+
+- `fix(hygiene):` — a real scope for the work, but absent from `scope-enum`, so both the
+  commit range and the squash subject failed.
+- `docs(llms):` — a scope invented for one doc commit, which failed the same way and cost a
+  PR re-creation (`AGENTS.md` rule 10: re-create, do not force-push a pushed head).
+
+The rule is one command: **`npx commitlint --from origin/main --to HEAD --verbose` before the
+push, and `printf '%s\n' "$TITLE" | npx commitlint` for the squash subject**, which is linted
+separately. A scope that is not in `commitlint.config.cjs` is not a scope; adding one is a
+config change with its own justification, not a way to unblock a headline. Use an existing
+scope (`harness`, `docs`, `build`, `ci`) instead, and when the title genuinely needs a new
+domain, add the scope in the *same* PR with a comment saying what it covers.
+
+Second, cheaper rule: the pre-commit hook regenerates `llms.txt`/`llms-full.txt` **after** the
+index is staged, so a generated file only lands if it is added explicitly. A commit that adds
+a source module therefore leaves `scripts/check-llms-sync.sh` red until the regenerated file
+is committed — check `git status` after the hook, not before.
+
+Third: a script's first doc line is catalogued in `scripts/SCRIPT_CATALOG.md`, so editing that
+line is a two-file change. `scripts/validate.sh` says which gate refused; the job named
+"LOC gate" in CI runs the whole gate, so a failure there is never about LOC.
