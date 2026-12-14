@@ -33,6 +33,10 @@ module.exports = {
         'release',
         'clippy',
         'lints',
+        // The tooling-gate scopes sit beside each other: `clippy`, `lints`,
+        // `loc-gate` and now `commitlint` itself, so a change to the lint
+        // configuration can name the gate it changes.
+        'commitlint',
         'build',
         'loc-gate',
         'workspace',
