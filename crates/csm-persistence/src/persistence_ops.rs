@@ -68,60 +68,6 @@ impl Persistence {
         Ok(())
     }
 
-    pub async fn clear_namespace(&self, ns: &str) -> Result<()> {
-        let _permit = self.acquire_remote_slot().await?;
-        let conn = self.connect().await?;
-        conn.execute("BEGIN", ())
-            .await
-            .map_err(|e| MemoryError::database(format!("Failed to begin transaction: {e}")))?;
-
-        let tables = [
-            "DELETE FROM csm_associations WHERE namespace = ?1",
-            "DELETE FROM csm_versions WHERE namespace = ?1",
-            "DELETE FROM csm_concepts WHERE namespace = ?1",
-            "DELETE FROM csm_hnsw_graph WHERE namespace = ?1",
-            "DELETE FROM csm_canonical WHERE namespace = ?1",
-            "DELETE FROM csm_absences WHERE namespace = ?1",
-        ];
-
-        for sql in &tables {
-            if let Err(e) = conn.execute(sql, params![ns]).await {
-                let _ = conn.execute("ROLLBACK", ()).await;
-                return Err(MemoryError::database(format!(
-                    "Failed to clear namespace data: {e}"
-                )));
-            }
-        }
-        if let Err(error) = self.bump_namespace_revision_with_conn(&conn, ns).await {
-            let _ = conn.execute("ROLLBACK", ()).await;
-            return Err(error);
-        }
-
-        conn.execute("COMMIT", ())
-            .await
-            .map_err(|e| MemoryError::database(format!("Failed to commit namespace clear: {e}")))?;
-        Ok(())
-    }
-
-    pub async fn clear_all(&self) -> Result<()> {
-        let _permit = self.acquire_remote_slot().await?;
-        let conn = self.connect().await?;
-        conn.execute_batch(
-            "BEGIN IMMEDIATE;
-             DELETE FROM csm_associations;
-             DELETE FROM csm_versions;
-             DELETE FROM csm_concepts;
-             DELETE FROM csm_hnsw_graph;
-             DELETE FROM csm_canonical;
-             DELETE FROM csm_absences;
-             UPDATE csm_namespace_meta SET revision = revision + 1;
-             COMMIT;",
-        )
-        .await
-        .map_err(|e| MemoryError::database(format!("Failed to clear all data: {e}")))?;
-        Ok(())
-    }
-
     pub async fn get_concept_history(
         &self,
         ns: &str,

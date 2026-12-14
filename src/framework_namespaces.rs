@@ -3,6 +3,7 @@ use crate::export_payload::{
 };
 use crate::framework::ChaoticSemanticFramework;
 use csm_core_lib::error::Result;
+use std::collections::BTreeSet;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
 use std::sync::Arc;
@@ -20,41 +21,52 @@ impl ChaoticSemanticFramework {
     }
 
     /// List all namespaces, querying persistence if available for complete results.
+    ///
+    /// The result is the **union** of the namespaces resident in memory and the
+    /// ones durable storage reports, deduplicated through a `BTreeSet`, so the
+    /// order is a property of the set rather than of `HashMap` iteration and two
+    /// calls agree (#1151).
+    ///
+    /// A failing storage query is an error, not a shorter list: the previous
+    /// `if let Ok(persisted)` turned "the database could not be read" into a
+    /// complete-looking memory-only answer.
     pub async fn list_namespaces(&self) -> Result<Vec<String>> {
-        let mut namespaces: Vec<String> = {
+        let mut namespaces: BTreeSet<String> = {
             let sing = self.singularity.read().await;
             sing.namespaces.keys().cloned().collect()
         };
 
-        // Query persistence for namespaces not yet loaded in memory
-        if let Some(ref persistence) = self.persistence
-            && let Ok(persisted) = persistence.list_namespaces().await
-        {
-            for ns in persisted {
-                if !namespaces.contains(&ns) {
-                    namespaces.push(ns);
-                }
-            }
+        // Query persistence for namespaces not yet loaded in memory.
+        if let Some(ref persistence) = self.persistence {
+            namespaces.extend(persistence.list_namespaces().await?);
         }
 
-        Ok(namespaces)
+        Ok(namespaces.into_iter().collect())
     }
 
     /// Delete a namespace from durable storage before removing its memory state.
+    ///
+    /// Returns the number of concepts deleted. With persistence enabled that is
+    /// the `csm_concepts` row count the clear transaction removed, so a namespace
+    /// that exists only on disk reports its real size instead of `0`; without
+    /// persistence the in-memory count is the only count (#1151). Storage is
+    /// cleared **before** memory, so a failed clear leaves the namespace intact
+    /// and retryable.
     pub async fn delete_namespace(&self, ns: &str) -> Result<usize> {
         Self::validate_namespace(ns)?;
         let _mutation = self.mutation_coordinator.lock().await;
-        let count = {
-            let sing = self.singularity.read().await;
-            sing.len(ns)
+
+        let deleted = match &self.persistence {
+            Some(persistence) => persistence.clear_namespace_counted(ns).await?,
+            None => {
+                let sing = self.singularity.read().await;
+                sing.len(ns)
+            }
         };
 
-        if let Some(persistence) = &self.persistence {
-            persistence.clear_namespace(ns).await?;
-        }
         self.singularity.write().await.namespaces.remove(ns);
         self.invalidate_text_index(ns).await;
-        Ok(count)
+        Ok(deleted)
     }
 
     /// Export a namespace to a JSON file.
