@@ -4,11 +4,13 @@
 # The wrapper is operator tooling: no CI job runs it, so nothing but this
 # fixture keeps its contract honest. It replays the wrapper against a stubbed
 # `do-harness` on PATH and asserts the argument contract the CLI depends on —
-# dry run by default, `--apply` is the only destructive passthrough, the rescue
-# directory is dated and created only when acting, the hub worktrees dir is
-# scanned by default,
-# `--extra` forwards verbatim — plus the fail-closed paths: a missing CLI and an
-# unknown argument are precondition failures (exit 2), never a silent pass.
+# dry run by default, top-level `--apply` is the only destructive switch, the
+# rescue directory is dated and created only when acting, the hub worktrees dir
+# is scanned by default, `--base` rides the worktrees pass only, `--extra` is a
+# validated allowlist that cannot smuggle `--apply` in (#1141) — plus the
+# fail-closed paths: a missing CLI, an unknown argument, an unsupported `--extra`
+# flag and a missing flag value are precondition failures (exit 2), never a
+# silent pass, and a first-pass failure stops the run with its own exit code.
 
 set -uo pipefail
 
@@ -35,9 +37,16 @@ export CALLS
 
 # The stub records one line per invocation and fails nothing, so every case can
 # assert on the exact argument list the wrapper handed the CLI.
+# `pwd` is recorded beside the argv: the CLI discovers its own root by walking
+# up from the caller's cwd, so the wrapper must run it from the validated repo
+# root whatever directory the operator started in (#1141).
 cat > "${STUBS}/do-harness" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "${CALLS}"
+pwd >> "${CALLS}.cwd"
+if [[ -n "${DH_FAIL_FIRST:-}" ]] && ! grep -q -- '--orphans' <<< "$*"; then
+    exit "${DH_FAIL_FIRST}"
+fi
 exit "${DH_RC:-0}"
 STUB
 chmod +x "${STUBS}/do-harness"
@@ -46,6 +55,7 @@ run_case() { # run_case <label> <expected-rc> [args...]
     local label="$1" expected="$2"
     shift 2
     : > "${CALLS}"
+    : > "${CALLS}.cwd"
     local status=0
     PATH="${STUBS}:${PATH}" bash "${SUBJECT}" "$@" \
         >"${WORK}/out.log" 2>&1 || status=$?
@@ -156,11 +166,146 @@ if [[ "$(grep -c -- '--scan-root /tmp/somewhere-else' "${CALLS}")" -eq 1 ]] \
 else
     no "the caller's scan root was dropped or misplaced"
 fi
-run_case "extra flags" 0 --extra --base origin/main
-if [[ "$(grep -c -- '--base origin/main' "${CALLS}")" -eq 2 ]]; then
-    ok "extra arguments reach both passes verbatim"
+# #1141: upstream accepts `--base` on the worktrees pass only, so the legacy
+# `--extra --base REF` spelling must route it there — not into both passes.
+run_case "legacy extra base" 0 --extra --base origin/main
+if [[ "$(grep -c -- '--base origin/main' "${CALLS}")" -eq 1 ]] \
+    && grep -- '--base origin/main' "${CALLS}" | grep -q -- '--worktrees'; then
+    ok "--extra --base rides the worktrees pass only"
 else
-    no "extra arguments were mangled"
+    no "--extra --base was dropped, duplicated or misplaced: $(cat "${CALLS}")"
+fi
+
+run_case "typed base" 0 --base origin/main
+if [[ "$(grep -c -- '--base origin/main' "${CALLS}")" -eq 1 ]] \
+    && grep -- '--base origin/main' "${CALLS}" | grep -q -- '--worktrees'; then
+    ok "--base rides the worktrees pass only"
+else
+    no "the typed --base was dropped, duplicated or misplaced: $(cat "${CALLS}")"
+fi
+
+run_case "extra unmerged checkouts" 0 --extra --unmerged-checkouts --quiet
+if [[ "$(grep -c -- '--unmerged-checkouts' "${CALLS}")" -eq 2 ]] \
+    && [[ "$(grep -c -- '-q' "${CALLS}")" -eq 2 ]]; then
+    ok "allowlisted --extra flags reach both passes"
+else
+    no "allowlisted --extra flags were mangled: $(cat "${CALLS}")"
+fi
+
+echo "== --apply cannot be smuggled through --extra (#1141) =="
+run_case "extra apply is refused" 2 --extra --apply
+if [[ ! -s "${CALLS}" ]]; then
+    ok "an --extra --apply run never reaches the CLI"
+else
+    no "an --extra --apply run invoked the CLI: $(cat "${CALLS}")"
+fi
+if grep -qF 'not accepted through --extra' "${WORK}/out.log"; then
+    ok "the refusal names the smuggled switch"
+else
+    no "the refusal does not name the smuggled switch"
+fi
+
+run_case "extra root override is refused" 2 --extra --root /tmp/elsewhere
+if [[ ! -s "${CALLS}" ]]; then
+    ok "an --extra --root run never reaches the CLI"
+else
+    no "an --extra --root run invoked the CLI: $(cat "${CALLS}")"
+fi
+if grep -qF 'unsupported --extra flag: --root' "${WORK}/out.log"; then
+    ok "the refusal names the unsupported flag"
+else
+    no "the refusal does not name the unsupported flag"
+fi
+
+run_case "extra mode change is refused" 2 --extra --worktrees
+if [[ ! -s "${CALLS}" ]]; then
+    ok "an --extra --worktrees run never reaches the CLI"
+else
+    no "an --extra --worktrees run invoked the CLI: $(cat "${CALLS}")"
+fi
+if grep -qF 'unsupported --extra flag: --worktrees' "${WORK}/out.log"; then
+    ok "a mode-changing flag is refused by name"
+else
+    no "a mode-changing flag is not refused by name"
+fi
+
+run_case "missing flag value" 2 --base
+if grep -qF -- '--base needs a ref' "${WORK}/out.log"; then
+    ok "a valueless --base is refused"
+else
+    no "a valueless --base is not refused"
+fi
+
+echo "== the CLI runs from the validated repo root (#1141) =="
+run_case "default run from the repo" 0
+if [[ "$(tail -1 "${CALLS}.cwd")" == "${REPO_ROOT}" ]]; then
+    ok "the CLI runs in the repository root"
+else
+    no "the CLI ran in $(tail -1 "${CALLS}.cwd"), not ${REPO_ROOT}"
+fi
+
+# An operator starting the wrapper somewhere else must still get a CLI invoked
+# in the repo root — otherwise `--root` discovery walks up from the wrong tree.
+(cd "${WORK}" && PATH="${STUBS}:${PATH}" bash "${SUBJECT}" >"${WORK}/elsewhere.log" 2>&1)
+elsewhere_status=$?
+if [[ "${elsewhere_status}" -eq 0 ]]; then
+    ok "a run started outside the repo exits 0"
+else
+    no "a run started outside the repo exited ${elsewhere_status}"
+fi
+if [[ "$(tail -1 "${CALLS}.cwd")" == "${REPO_ROOT}" ]]; then
+    ok "a run started elsewhere still invokes the CLI in the repo root"
+else
+    no "a run started elsewhere invoked the CLI in $(tail -1 "${CALLS}.cwd")"
+fi
+
+# A caller-relative path is resolved before the wrapper switches directory, so
+# it means what the caller typed — here ${WORK}, a directory that is not the
+# repo root, which is what makes the assertion able to fail. The space is the
+# second point: unquoted expansion would split it into two arguments.
+mkdir -p "${WORK}/relative root"
+: > "${CALLS}"
+(cd "${WORK}" && PATH="${STUBS}:${PATH}" bash "${SUBJECT}" --scan-root "relative root" \
+    >"${WORK}/relative.log" 2>&1)
+relative_status=$?
+if [[ "${relative_status}" -eq 0 ]]; then
+    ok "a run with a relative scan root exits 0"
+else
+    no "a run with a relative scan root exited ${relative_status}"
+fi
+if grep -q -- "--scan-root ${WORK}/relative root" "${CALLS}"; then
+    ok "a relative --scan-root is resolved against the caller's directory"
+else
+    no "a relative --scan-root was mangled: $(cat "${CALLS}")"
+fi
+
+echo "== the first failing pass stops the run (#1141) =="
+: > "${CALLS}"
+DH_FAIL_FIRST=2 PATH="${STUBS}:${PATH}" bash "${SUBJECT}" >"${WORK}/first-fail.log" 2>&1
+first_status=$?
+if [[ "${first_status}" -eq 2 ]]; then
+    ok "a failed worktrees pass preserves its exit code"
+else
+    no "a failed worktrees pass exited ${first_status}, expected 2"
+fi
+if [[ "$(wc -l < "${CALLS}")" -eq 1 ]]; then
+    ok "the orphans pass never runs after a failed worktrees pass"
+else
+    no "a failed worktrees pass still ran the orphans pass: $(cat "${CALLS}")"
+fi
+
+echo "== the run states whether it mutates =="
+run_case "dry run wording" 0
+if grep -qF 'dry run (no --apply)' "${WORK}/out.log"; then
+    ok "a dry run says so"
+else
+    no "a dry run does not say so: $(cat "${WORK}/out.log")"
+fi
+run_case "apply wording" 0 --apply --rescue "${WORK}/rescue-wording"
+if grep -qF 'applying; rescue pack:' "${WORK}/out.log"; then
+    ok "an acting run says so"
+else
+    no "an acting run does not say so: $(cat "${WORK}/out.log")"
 fi
 
 echo "== fail-closed paths =="
