@@ -37,7 +37,12 @@ module.exports = {
         'loc-gate',
         'workspace',
         'agents',
-        'harness'
+        'harness',
+        // Worktree/checkout hygiene tooling (`scripts/worktree-hygiene.sh` and
+        // the AGENTS rule 12 workflow it drives). Named by #1141's title; the
+        // `harness` scope covers the do-harness CLI contract, this one the
+        // operator wrapper.
+        'hygiene'
       ]
     ],
   },
