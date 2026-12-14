@@ -1697,3 +1697,27 @@ Worth keeping too: the defect came from dogfooding the CLI against a copy of the
 skill-memory database, not from reading code. Grepping for arithmetic underflow
 (`top_k - 1`, `len() - 1`) found only defended sites; the real bug was a caller
 ordering two writes around a fallible parse.
+
+
+## 2026-12-14 — A silent fallback is worse than an error the caller can act on
+
+`FrameworkBuilder::with_namespace` "handled" an invalid namespace by logging a warning and
+keeping the previous selection. In a library that reads as defensive; behind a CLI whose
+default is `_default` it means `delete --force --namespace <over-long> <id>` removes the
+record from **another** namespace and exits 0. Nothing in the command's output distinguishes
+it from the intended deletion.
+
+The rule: **validate a caller-supplied selector before it can be defaulted, and never fall
+back to a different value than the one requested.** Store what was asked for, validate it at
+the last point before I/O (`build()`), and let the funnel refuse with the code that maps to
+"validation" so a script can see it. The existing `set_namespace` had already made that
+choice back in #347; the builder path simply never got it, which is why the acceptance test
+here is "the same input both ways".
+
+Second, cheaper rule from #1141: a wrapper that prints what it is about to do must derive
+that sentence from the decision, not from the default. The old script printed "dry run by
+default" while `--apply` rode through `--extra` to both child invocations — the message was
+true about the *variable* and false about the *run*. Any passthrough that can carry a
+destructive flag turns a gate into decoration; make the passthrough an allowlist and assert
+the child is never invoked on refusal.
+

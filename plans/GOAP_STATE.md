@@ -375,7 +375,28 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: make_combined_concept_update_atomic   # 2026-12-11: one `csm update`
+  action_last_completed: implement_open_issues_1147_1141   # 2026-12-14: two of the eight open
+                               #   issues implemented to PRs, each roasted against a measured
+                               #   reproduction before any code was written
+                               #   (plans/PR_ROAST_2026_12_14.md).
+                               #   #1147 -> PR #1153: `with_namespace` used to validate, warn and
+                               #   keep `_default`, so `csm delete --force --namespace <129 bytes>
+                               #   b1` exited 0 after deleting `b1` from `_default`. It now stores
+                               #   the value verbatim, `build()` validates it before opening
+                               #   storage, and the CLI funnel returns Validation (exit 5) first.
+                               #   Five of eight lib cases and five of six CLI cases are red
+                               #   without the fix.
+                               #   #1141 -> PR #1154: `--extra --apply` forwarded `--apply` to
+                               #   both `do-harness cleanup` passes while the wrapper's APPLY
+                               #   stayed 0, `--base` reached the orphans pass that refuses it,
+                               #   and both passes ran in the caller's cwd instead of the
+                               #   validated root. `--extra` is now an allowlist router, the
+                               #   passes run from REPO_ROOT, and the first failure stops the
+                               #   run; fixture 18 -> 45 cases, 18 of them red against the old
+                               #   wrapper. The six remaining issues (#1148/#1149/#1150/#1151/
+                               #   #1152, plus owner-only #1070) are sequenced in the roast
+                               #   record: #1151 before #1152's count half, #1148 with #1149.
+                               #   Prior: make_combined_concept_update_atomic   # 2026-12-11: one `csm update`
                                #   touching vector and metadata is now one mutation. `update_concept_fields`
                                #   validates both fields, then performs a single `save_concept`, so the
                                #   command records one version instead of two and a rejected metadata
