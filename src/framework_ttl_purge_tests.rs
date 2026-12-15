@@ -112,3 +112,50 @@ async fn cascading_purge_removes_the_dependents_of_an_expired_concept() {
         "a concept whose only incoming association expired must be cascaded away"
     );
 }
+
+#[tokio::test]
+async fn purge_counts_the_concepts_it_removed_and_skips_dangling_edges() {
+    use crate::framework_ttl_advanced::TtlConfig;
+
+    let framework = ChaoticSemanticFramework::builder()
+        .without_persistence()
+        .with_ttl_config(TtlConfig {
+            cascading_purge: true,
+            ..TtlConfig::default()
+        })
+        .build()
+        .await
+        .unwrap();
+    framework
+        .inject_concept_with_ttl("expired", HVec10240::zero(), 0)
+        .await
+        .unwrap();
+    framework
+        .inject_concept("removed-by-hand", HVec10240::random())
+        .await
+        .unwrap();
+    framework
+        .associate("expired", "removed-by-hand", 0.8)
+        .await
+        .unwrap();
+
+    // Drop the target from memory only, so the expired concept keeps an outgoing
+    // edge whose target is absent everywhere the purge looks.
+    {
+        let singularity = framework.singularity();
+        let mut store = singularity.write().await;
+        store.delete("_default", "removed-by-hand").unwrap();
+    }
+
+    assert_eq!(
+        framework.purge_expired().await.unwrap(),
+        1,
+        "a dangling edge must not be counted as a removal"
+    );
+    assert!(framework.get_concept("expired").await.unwrap().is_none());
+    assert_eq!(
+        framework.purge_expired().await.unwrap(),
+        0,
+        "nothing left to expire"
+    );
+}
