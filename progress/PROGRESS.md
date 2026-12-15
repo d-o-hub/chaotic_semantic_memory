@@ -3362,3 +3362,7 @@ rerun. #1135 merged as `f6ebd3e1`; #1137 follows with the memory-skill gate, AGE
 - PR #1154's red `lint` was the **script catalog** gate, not LOC: the wrapper's first doc
   line is catalogued, and the CI step named "LOC gate" runs the whole `scripts/validate.sh`.
   Regenerated with `scripts/gen_script_catalog.py` in its own commit.
+- PR #1157 `mutation-test` red (50% < 85%): added `persistence_clear_tests.rs` in
+  `csm-persistence` (4 lib cases, 4/4 mutants caught) and widened the stale WASM-stub exclude
+  in `scripts/mutation_test.sh` to `**/src/persistence_wasm.rs`. Measured locally with
+  cargo-mutants 27.1.0: 11 mutants after excludes, 10 caught, 1 unviable.

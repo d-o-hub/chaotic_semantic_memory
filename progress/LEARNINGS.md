@@ -1747,3 +1747,28 @@ is committed — check `git status` after the hook, not before.
 Third: a script's first doc line is catalogued in `scripts/SCRIPT_CATALOG.md`, so editing that
 line is a two-file change. `scripts/validate.sh` says which gate refused; the job named
 "LOC gate" in CI runs the whole gate, so a failure there is never about LOC.
+
+
+## 2026-12-15 — A test in the root crate does not kill a mutant in `crates/*`
+
+PR #1157 went red on `mutation-test` alone (union 6 caught / 6 missed / 1 unviable = 50% < 85%)
+while all eight shards were green: a shard never enforces the threshold, the aggregator does.
+
+- **Where the test lives decides whether the gate sees it.** The fast profile runs
+  `cargo test --package=<owner> --lib` per mutated package, so a mutant in
+  `crates/csm-persistence/src/persistence_clear.rs` is only killed by a lib test *inside*
+  `csm-persistence`. The root-crate tests that proved the behaviour end to end
+  (`src/framework_namespace_delete_tests.rs`) were invisible to it; moving code into a new
+  file also puts every moved line in the diff, so `clear_namespace` and `clear_all` became
+  mutants too. Fix: `persistence_clear_tests.rs`, wired with `#[path]` like its siblings —
+  4 of 4 caught.
+- **`--exclude "src/x.rs"` is root-relative, not a filename match.** The WASM-stub exclude
+  `src/persistence_wasm.rs` predated the crate split and matched nothing: `-p csm-persistence
+  --list` still printed 98 mutants from the file; `**/src/persistence_wasm.rs` prints none.
+  The two stub mutants of the new `clear_namespace_counted` scored MISSED, and with them the
+  gate would have read 10/12 = 83.3% even after the real tests were added. When a file moves
+  into `crates/`, grep `scripts/mutation_test.sh` for its old path.
+- **Reproduce the score before pushing:** `cargo mutants -p <pkgs> --in-diff <(git diff
+  origin/main) --cargo-arg=--lib --list` with the script's excludes shows the denominator in
+  seconds; drop `--list` for the verdict. The CI log only prints the union totals, and the
+  shard artifacts that name each MISSED mutant sit on a host the session may not reach.

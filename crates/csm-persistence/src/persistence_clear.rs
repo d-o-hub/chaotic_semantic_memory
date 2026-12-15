@@ -106,3 +106,7 @@ impl Persistence {
         Ok(())
     }
 }
+
+#[cfg(all(test, feature = "persistence"))]
+#[path = "persistence_clear_tests.rs"]
+mod tests;
