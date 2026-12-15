@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/worktree-hygiene.sh — issue #1121.
+# scripts/worktree-hygiene.sh — issue #1121, hardened by #1141.
 #
 # Operator wrapper around the hub's own `do-harness cleanup` CLI. AGENTS.md rule
 # 12 used to prescribe a manual bash dance (save residue to a patch, `git
@@ -11,35 +11,99 @@
 # unpushed head BEFORE anything is deleted.
 #
 # Dry run by default, and a dry run writes nothing anywhere — not even the
-# rescue directory. `--apply` is the only switch that deletes anything, and it
-# is passed through verbatim to the CLI — this wrapper adds no capability the
-# CLI does not already gate.
+# rescue directory. Top-level `--apply` is the ONLY switch that deletes
+# anything: #1141 measured that `--extra --apply` forwarded `--apply` to both
+# CLI passes while the wrapper's own APPLY stayed 0, so a caller could mutate
+# without ever authorizing the run, and `--base` reached the orphans pass that
+# upstream does not accept it on. `--extra` is therefore a validated allowlist,
+# not an arbitrary passthrough.
 #
-# Usage: scripts/worktree-hygiene.sh [--apply] [--scan-root DIR] [--rescue DIR] [--extra ARGS...]
+# Usage: scripts/worktree-hygiene.sh [--apply] [--base REF] [--scan-root DIR]
+#                                    [--rescue DIR] [--extra ARGS...]
 #   --apply                  act on the reported verdicts (default: dry run)
+#   --base REF               ref the worktrees pass treats as "main"
+#                            (default: the CLI's own origin/main)
 #   --scan-root DIR          extra orphan-scan root (repeatable); default adds
 #                            the hub worktrees dir when it exists
 #   --rescue DIR             rescue-pack directory (default: ../worktree-rescue-<date>)
-#   --extra ARGS...          remaining arguments are forwarded to the CLI
+#   --extra ARGS...          validated CLI flags: --base REF,
+#                            --unmerged-checkouts, -q/--quiet, --format FMT.
+#                            Anything else is refused before either pass runs.
 # Exit:  0 clean (or applied)
-#        1 the CLI reported candidates that need attention (dry run) or failed
-#        2 a precondition the wrapper cannot work around (CLI missing, no repo)
+#        2 a precondition the wrapper cannot work around: the CLI is missing, the
+#          checkout is not a harness root, a flag is unknown or unsupported, a
+#          flag value is missing, or the first pass failed (its exit code is
+#          preserved and the second pass never runs)
+#        N the orphans pass failed with N (the worktrees pass already ran)
 # Fixture: scripts/test-worktree-hygiene.sh
+#
+# Every CLI invocation runs from the validated repository root: the CLI derives
+# its own `--root` by walking up from the caller's cwd, so invoking it in the
+# caller's directory made a wrapper started elsewhere examine nothing.
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-if ! git -C "${REPO_ROOT}" rev-parse --git-dir >/dev/null 2>&1; then
-    echo "error: ${REPO_ROOT} is not a git repository" >&2
+die() {
+    printf 'error: %s\n' "$*" >&2
     exit 2
+}
+
+if ! git -C "${REPO_ROOT}" rev-parse --git-dir >/dev/null 2>&1; then
+    die "${REPO_ROOT} is not a git repository"
 fi
 
+# Resolve a caller-relative path before the wrapper changes directory, so
+# `--scan-root build/x` means the caller's `build/x`, not the repo's.
+abspath() {
+    case "$1" in
+        /*) printf '%s\n' "$1" ;;
+        *) printf '%s/%s\n' "$(pwd)" "$1" ;;
+    esac
+}
+
 APPLY=0
+BASE=""
+FORMAT="text"
+QUIET=0
+UNMERGED=0
 SCAN_ROOTS=()
 RESCUE="$(cd "${REPO_ROOT}/.." && pwd)/worktree-rescue-$(date +%F)"
-EXTRA=()
+
+# `--extra` is parsed with the same router as the typed flags, so a supported
+# flag lands in its own bucket instead of being copied into both passes.
+route_extra() {
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --base)
+                [[ $# -ge 2 ]] || die "--extra --base needs a ref"
+                BASE="$2"
+                shift 2
+                ;;
+            --unmerged-checkouts)
+                UNMERGED=1
+                shift
+                ;;
+            -q | --quiet)
+                QUIET=1
+                shift
+                ;;
+            --format)
+                [[ $# -ge 2 ]] || die "--extra --format needs a value"
+                FORMAT="$2"
+                shift 2
+                ;;
+            --apply | --dry-run)
+                die "$1 is not accepted through --extra; pass it to the wrapper itself"
+                ;;
+            *)
+                die "unsupported --extra flag: $1 (accepted: --base REF, --unmerged-checkouts, -q/--quiet, --format FMT)"
+                ;;
+        esac
+    done
+}
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -47,24 +111,28 @@ while [[ $# -gt 0 ]]; do
             APPLY=1
             shift
             ;;
+        --base)
+            [[ $# -ge 2 ]] || die "--base needs a ref"
+            BASE="$2"
+            shift 2
+            ;;
         --scan-root)
-            [[ $# -ge 2 ]] || { echo "error: --scan-root needs a directory" >&2; exit 2; }
-            SCAN_ROOTS+=("$2")
+            [[ $# -ge 2 ]] || die "--scan-root needs a directory"
+            SCAN_ROOTS+=("$(abspath "$2")")
             shift 2
             ;;
         --rescue)
-            [[ $# -ge 2 ]] || { echo "error: --rescue needs a directory" >&2; exit 2; }
-            RESCUE="$2"
+            [[ $# -ge 2 ]] || die "--rescue needs a directory"
+            RESCUE="$(abspath "$2")"
             shift 2
             ;;
         --extra)
             shift
-            EXTRA=("$@")
+            route_extra "$@"
             break
             ;;
         *)
-            echo "error: unknown argument: $1 (use --extra to forward CLI flags)" >&2
-            exit 2
+            die "unknown argument: $1 (use --extra for validated CLI flags)"
             ;;
     esac
 done
@@ -73,12 +141,10 @@ done
 # a precondition failure (2), never a silent "nothing to clean" (0) — a hygiene
 # run that proves nothing is worse than one that fails loudly.
 if ! command -v do-harness >/dev/null 2>&1; then
-    echo "error: do-harness CLI not found on PATH (expected the hub install, e.g. ~/.local/bin/do-harness)" >&2
-    exit 2
+    die "do-harness CLI not found on PATH (expected the hub install, e.g. ~/.local/bin/do-harness)"
 fi
 if [[ ! -f "${REPO_ROOT}/plans/invariants.json" ]]; then
-    echo "error: ${REPO_ROOT} is not a harness root (plans/invariants.json missing); the CLI refuses it" >&2
-    exit 2
+    die "${REPO_ROOT} is not a harness root (plans/invariants.json missing); the CLI refuses it"
 fi
 
 # The hub worktrees directory is the documented dumping ground for dispatched
@@ -97,13 +163,25 @@ fi
 # The CLI takes one pass per invocation ("choose one pass: --worktrees or
 # --orphans"), and each pass has its own option surface: `--rescue` and
 # `--scan-root` belong to the orphans pass (measured: the worktrees pass
-# refuses "--rescue needs --orphans"). The wrapper runs both and fails on the
-# first failure — a half-run hygiene verdict is not a verdict.
-WT_ARGS=(cleanup --worktrees --format text)
-ORPHAN_ARGS=(cleanup --orphans --rescue "${RESCUE}" --format text)
+# refuses "--rescue needs --orphans"), `--base` to the worktrees pass. The
+# wrapper runs both and stops on the first failure — a half-run hygiene verdict
+# is not a verdict.
+WT_ARGS=(cleanup --worktrees --format "${FORMAT}")
+ORPHAN_ARGS=(cleanup --orphans --rescue "${RESCUE}" --format "${FORMAT}")
 for root in "${SCAN_ROOTS[@]}"; do
     ORPHAN_ARGS+=(--scan-root "${root}")
 done
+if [[ -n "${BASE}" ]]; then
+    WT_ARGS+=(--base "${BASE}")
+fi
+if [[ "${QUIET}" -eq 1 ]]; then
+    WT_ARGS+=(-q)
+    ORPHAN_ARGS+=(-q)
+fi
+if [[ "${UNMERGED}" -eq 1 ]]; then
+    WT_ARGS+=(--unmerged-checkouts)
+    ORPHAN_ARGS+=(--unmerged-checkouts)
+fi
 if [[ "${APPLY}" -eq 1 ]]; then
     # Only an acting run needs the rescue directory. A dry run reports verdicts
     # and must leave the filesystem alone, and the CLI does not need the
@@ -112,14 +190,16 @@ if [[ "${APPLY}" -eq 1 ]]; then
     mkdir -p "${RESCUE}"
     WT_ARGS+=(--apply)
     ORPHAN_ARGS+=(--apply)
-fi
-if [[ ${#EXTRA[@]} -gt 0 ]]; then
-    WT_ARGS+=("${EXTRA[@]}")
-    ORPHAN_ARGS+=("${EXTRA[@]}")
+    printf 'applying; rescue pack: %s\n' "${RESCUE}" >&2
+else
+    printf 'dry run (no --apply); pass --apply to reclaim (rescue pack would be: %s)\n' "${RESCUE}" >&2
 fi
 
-printf 'dry run by default; pass --apply to reclaim (rescue pack: %s)\n' "${RESCUE}" >&2
+cd "${REPO_ROOT}"
 RC=0
 do-harness "${WT_ARGS[@]}" || RC=$?
+if [[ "${RC}" -ne 0 ]]; then
+    exit "${RC}"
+fi
 do-harness "${ORPHAN_ARGS[@]}" || RC=$?
 exit "${RC}"
