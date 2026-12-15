@@ -13,6 +13,11 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
+#[path = "index_dir_ownership.rs"]
+mod index_dir_ownership;
+pub use index_dir_ownership::{PRODUCER_INDEX_DIR, PRODUCER_KEY, is_owned_chunk};
+use index_dir_ownership::{concept_source, is_obsolete_chunk};
+
 /// Normalize source file path to ensure stable identity across invocation directories and relative spellings.
 pub fn normalize_source_path(path: &Path) -> String {
     let path_str = path.to_string_lossy();
@@ -149,33 +154,22 @@ pub async fn run_index_dir(
         let glob_matchers: Vec<glob::Pattern> = args
             .glob
             .iter()
-            .filter_map(|g| glob::Pattern::new(g).ok())
+            .filter_map(|g| {
+                glob::Pattern::new(&normalize_source_path(std::path::Path::new(g))).ok()
+            })
             .collect();
 
         for concept in &existing_concepts {
-            if new_chunk_ids.contains(&concept.id) {
+            if new_chunk_ids.contains(&concept.id) || !is_owned_chunk(concept, &declared_scope) {
                 continue;
             }
-
-            let concept_source = concept
-                .metadata
-                .get("source")
-                .and_then(|v| v.as_str())
-                .or_else(|| concept.metadata.get("path").and_then(|v| v.as_str()));
-
-            let concept_scope = concept.metadata.get("scope").and_then(|v| v.as_str());
-
-            let is_in_active_source =
-                concept_source.is_some_and(|src| active_source_paths.contains(src));
-
-            let is_in_scope = concept_scope == Some(&declared_scope)
-                || concept_source.is_some_and(|src| glob_matchers.iter().any(|m| m.matches(src)));
-
-            if ((is_in_active_source && !new_chunk_ids.contains(&concept.id))
-                || (is_in_scope
-                    && concept_source.is_none_or(|src| !active_source_paths.contains(src))))
-                && (concept.id.starts_with("md:") || concept_source.is_some())
-            {
+            if is_obsolete_chunk(
+                &concept.id,
+                concept_source(concept),
+                &active_source_paths,
+                &new_chunk_ids,
+                &glob_matchers,
+            ) {
                 obsolete_ids.push(concept.id.clone());
             }
         }
@@ -236,6 +230,12 @@ pub async fn run_index_dir(
             metadata.insert(
                 "scope".to_string(),
                 serde_json::Value::String(declared_scope.clone()),
+            );
+            // Ownership evidence for `--sync`: a record carrying this marker was
+            // written by `index-dir` and may be retired by a later synchronization.
+            metadata.insert(
+                PRODUCER_KEY.to_string(),
+                serde_json::Value::String(PRODUCER_INDEX_DIR.to_string()),
             );
 
             if let Some(ts) = chunk.modified_at {
@@ -438,6 +438,10 @@ fn parse_heading(line: &str) -> Option<(usize, String)> {
 #[cfg(test)]
 #[path = "index_dir_tests.rs"]
 mod index_dir_tests;
+
+#[cfg(test)]
+#[path = "index_dir_sync_tests.rs"]
+mod index_dir_sync_tests;
 
 #[cfg(test)]
 #[path = "index_dir_summary_tests.rs"]

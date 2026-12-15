@@ -87,7 +87,7 @@ async fn test_run_index_dir_returns_summary_counts() {
 }
 
 #[tokio::test]
-async fn test_run_index_dir_deletes_scope_labeled_and_glob_matching_concepts() {
+async fn test_run_index_dir_preserves_records_it_does_not_own() {
     let temp_dir = tempfile::tempdir().unwrap();
     let doc = temp_dir.path().join("live.md");
     fs::write(&doc, "# Title\n\n## Live\nCurrent\n").unwrap();
@@ -97,6 +97,8 @@ async fn test_run_index_dir_deletes_scope_labeled_and_glob_matching_concepts() {
         .await
         .unwrap();
 
+    // Carries the run's scope label but is not an index-dir record: no producer
+    // marker and no generated chunk id, so nothing proves this tool wrote it.
     let mut scope_only = HashMap::new();
     scope_only.insert(
         "source".to_string(),
@@ -115,6 +117,8 @@ async fn test_run_index_dir_deletes_scope_labeled_and_glob_matching_concepts() {
         .await
         .unwrap();
 
+    // A path a glob claims, but under another run's explicit scope: the scope is
+    // an explicit claim and vetoes the deletion (#1158).
     let mut glob_only = HashMap::new();
     glob_only.insert(
         "source".to_string(),
@@ -167,7 +171,10 @@ async fn test_run_index_dir_deletes_scope_labeled_and_glob_matching_concepts() {
     assert_eq!(summary.files_processed, 1);
     assert_eq!(summary.chunks_indexed, 1);
     assert_eq!(summary.chunks_replaced, 0);
-    assert_eq!(summary.chunks_deleted, 2);
+    assert_eq!(
+        summary.chunks_deleted, 0,
+        "a synchronization may only retire records index-dir itself produced"
+    );
 
     let reloaded = create_framework_with_namespace(Some(&db_path), "disj_ns")
         .await
@@ -180,16 +187,10 @@ async fn test_run_index_dir_deletes_scope_labeled_and_glob_matching_concepts() {
         .into_iter()
         .map(|c| c.id)
         .collect();
-    assert!(
-        ids.contains(&"chunk:foreign".to_string()),
-        "concept outside both scope and glob membership must survive"
-    );
-    assert!(
-        !ids.contains(&"chunk:scope-only".to_string()),
-        "scope-labeled concept must be reconciled away by scope membership"
-    );
-    assert!(
-        !ids.contains(&"chunk:glob-only".to_string()),
-        "glob-matching concept must be reconciled away even with a foreign scope label"
-    );
+    for id in ["chunk:foreign", "chunk:glob-only", "chunk:scope-only"] {
+        assert!(
+            ids.contains(&id.to_string()),
+            "{id} must survive: index-dir has no evidence it wrote that record"
+        );
+    }
 }
