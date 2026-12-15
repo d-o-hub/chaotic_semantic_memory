@@ -177,12 +177,19 @@ Created by: [cargo-llms-txt](https://github.com/masinc/cargo-llms-txt)
 
 ### src/cli/commands/index_dir.rs
 
+- pub use index_dir_ownership::{PRODUCER_INDEX_DIR, PRODUCER_KEY, is_owned_chunk}
 - pub fn normalize_source_path
 - pub fn compute_fingerprint
 - pub fn run_index_dir
 - pub struct IndexDirSummary
 - pub struct MarkdownChunk
 - pub fn chunk_by_heading
+
+### src/cli/commands/index_dir_ownership.rs
+
+- pub const PRODUCER_KEY
+- pub const PRODUCER_INDEX_DIR
+- pub fn is_owned_chunk
 
 ### src/cli/commands/index_jsonl.rs
 

@@ -177,12 +177,19 @@ Created by: [cargo-llms-txt](https://github.com/masinc/cargo-llms-txt)
 
 ### src/cli/commands/index_dir.rs
 
+- pub use index_dir_ownership::{PRODUCER_INDEX_DIR, PRODUCER_KEY, is_owned_chunk}
 - pub fn normalize_source_path
 - pub fn compute_fingerprint
 - pub fn run_index_dir
 - pub struct IndexDirSummary
 - pub struct MarkdownChunk
 - pub fn chunk_by_heading
+
+### src/cli/commands/index_dir_ownership.rs
+
+- pub const PRODUCER_KEY
+- pub const PRODUCER_INDEX_DIR
+- pub fn is_owned_chunk
 
 ### src/cli/commands/index_jsonl.rs
 
@@ -2105,6 +2112,12 @@ pub fn compute_fingerprint(content: &str) -> String
 
 Compute SHA-256 fingerprint hex digest for chunk content.
 
+### index_dir_ownership::{PRODUCER_INDEX_DIR, PRODUCER_KEY, is_owned_chunk}
+
+```rust
+pub use index_dir_ownership::{PRODUCER_INDEX_DIR, PRODUCER_KEY, is_owned_chunk};
+```
+
 ### normalize_source_path
 
 ```rust
@@ -2119,7 +2132,43 @@ Normalize source file path to ensure stable identity across invocation directori
 pub fn run_index_dir(args: IndexDirArgs, db_path: Option<&Path>, format: OutputFormat) -> Result<IndexDirSummary>
 ```
 
+## src/cli/commands/index_dir_ownership.rs
+
+### PRODUCER_INDEX_DIR
+
+```rust
+pub const PRODUCER_INDEX_DIR: &str
+```
+
+[`PRODUCER_KEY`] value written by `index-dir` on every chunk it owns.
+
+### PRODUCER_KEY
+
+```rust
+pub const PRODUCER_KEY: &str
+```
+
+Metadata key naming the tool that produced a concept.
+
+### is_owned_chunk
+
+```rust
+pub fn is_owned_chunk(concept: &Concept, declared_scope: &str) -> bool
+```
+
+Whether `index-dir` produced `concept` for `declared_scope`.
+
+Ownership is evidence, not a side effect of carrying a `source`: a record has
+to be stamped with [`PRODUCER_INDEX_DIR`], or be a legacy generated chunk id
+whose own `source`/`path` metadata names the path baked into that id. A
+`scope` that is present and different is an explicit claim on another run's
+records and vetoes deletion, so a glob cannot widen the run's scope (#1158).
+
+## src/cli/commands/index_dir_ownership_tests.rs
+
 ## src/cli/commands/index_dir_summary_tests.rs
+
+## src/cli/commands/index_dir_sync_tests.rs
 
 ## src/cli/commands/index_dir_tests.rs
 
