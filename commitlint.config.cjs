@@ -33,11 +33,20 @@ module.exports = {
         'release',
         'clippy',
         'lints',
+        // The tooling-gate scopes sit beside each other: `clippy`, `lints`,
+        // `loc-gate` and now `commitlint` itself, so a change to the lint
+        // configuration can name the gate it changes.
+        'commitlint',
         'build',
         'loc-gate',
         'workspace',
         'agents',
-        'harness'
+        'harness',
+        // Worktree/checkout hygiene tooling (`scripts/worktree-hygiene.sh` and
+        // the AGENTS rule 12 workflow it drives). Named by #1141's title; the
+        // `harness` scope covers the do-harness CLI contract, this one the
+        // operator wrapper.
+        'hygiene'
       ]
     ],
   },
