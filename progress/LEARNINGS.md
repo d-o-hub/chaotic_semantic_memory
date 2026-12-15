@@ -1697,3 +1697,53 @@ Worth keeping too: the defect came from dogfooding the CLI against a copy of the
 skill-memory database, not from reading code. Grepping for arithmetic underflow
 (`top_k - 1`, `len() - 1`) found only defended sites; the real bug was a caller
 ordering two writes around a fallible parse.
+
+
+## 2026-12-14 — A silent fallback is worse than an error the caller can act on
+
+`FrameworkBuilder::with_namespace` "handled" an invalid namespace by logging a warning and
+keeping the previous selection. In a library that reads as defensive; behind a CLI whose
+default is `_default` it means `delete --force --namespace <over-long> <id>` removes the
+record from **another** namespace and exits 0. Nothing in the command's output distinguishes
+it from the intended deletion.
+
+The rule: **validate a caller-supplied selector before it can be defaulted, and never fall
+back to a different value than the one requested.** Store what was asked for, validate it at
+the last point before I/O (`build()`), and let the funnel refuse with the code that maps to
+"validation" so a script can see it. The existing `set_namespace` had already made that
+choice back in #347; the builder path simply never got it, which is why the acceptance test
+here is "the same input both ways".
+
+Second, cheaper rule from #1141: a wrapper that prints what it is about to do must derive
+that sentence from the decision, not from the default. The old script printed "dry run by
+default" while `--apply` rode through `--extra` to both child invocations — the message was
+true about the *variable* and false about the *run*. Any passthrough that can carry a
+destructive flag turns a gate into decoration; make the passthrough an allowlist and assert
+the child is never invoked on refusal.
+
+
+## 2026-12-14 — The lint gate runs *before* the push, and the hook stages nothing for you
+
+Two avoidable red `commitlint` contexts in one session, both from writing a commit message
+without running the gate that reads it:
+
+- `fix(hygiene):` — a real scope for the work, but absent from `scope-enum`, so both the
+  commit range and the squash subject failed.
+- `docs(llms):` — a scope invented for one doc commit, which failed the same way and cost a
+  PR re-creation (`AGENTS.md` rule 10: re-create, do not force-push a pushed head).
+
+The rule is one command: **`npx commitlint --from origin/main --to HEAD --verbose` before the
+push, and `printf '%s\n' "$TITLE" | npx commitlint` for the squash subject**, which is linted
+separately. A scope that is not in `commitlint.config.cjs` is not a scope; adding one is a
+config change with its own justification, not a way to unblock a headline. Use an existing
+scope (`harness`, `docs`, `build`, `ci`) instead, and when the title genuinely needs a new
+domain, add the scope in the *same* PR with a comment saying what it covers.
+
+Second, cheaper rule: the pre-commit hook regenerates `llms.txt`/`llms-full.txt` **after** the
+index is staged, so a generated file only lands if it is added explicitly. A commit that adds
+a source module therefore leaves `scripts/check-llms-sync.sh` red until the regenerated file
+is committed — check `git status` after the hook, not before.
+
+Third: a script's first doc line is catalogued in `scripts/SCRIPT_CATALOG.md`, so editing that
+line is a two-file change. `scripts/validate.sh` says which gate refused; the job named
+"LOC gate" in CI runs the whole gate, so a failure there is never about LOC.
