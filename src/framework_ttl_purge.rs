@@ -4,7 +4,7 @@ use crate::framework::ChaoticSemanticFramework;
 use crate::framework_events_ce::ChaoticEvent;
 use crate::singularity::unix_now_secs;
 use csm_core_lib::error::{MemoryError, Result};
-use std::collections::HashSet;
+use csm_memory::singularity_ttl::plan_expired_purge;
 use tracing::instrument;
 
 impl ChaoticSemanticFramework {
@@ -30,52 +30,41 @@ impl ChaoticSemanticFramework {
         let ns = self.namespace().await;
         let now = unix_now_secs();
         let cascading = self.config.ttl_config.cascading_purge;
-        let mut to_remove = {
+        // One read-only plan, sorted, shared with the in-memory purge (#1152).
+        let plan = {
             let sing = self.singularity.read().await;
-            let Some(state) = sing.get_namespace(&ns) else {
-                return Ok(0);
-            };
-            let mut expired: HashSet<String> = state
-                .concepts
-                .iter()
-                .filter(|(_, concept)| concept.expires_at.is_some_and(|expires| expires <= now))
-                .map(|(id, _)| id.clone())
-                .collect();
-
-            if cascading && !expired.is_empty() {
-                let mut changed = true;
-                while changed {
-                    changed = false;
-                    for (from_id, neighbors) in &state.associations {
-                        if expired.contains(from_id) {
-                            for to_id in neighbors.keys() {
-                                if state.concepts.contains_key(to_id)
-                                    && expired.insert(to_id.clone())
-                                {
-                                    changed = true;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            let expired_ids = expired.into_iter().collect::<Vec<_>>();
+            let plan = sing
+                .get_namespace(&ns)
+                .map(|state| plan_expired_purge(state, now, cascading));
             drop(sing);
-            expired_ids
+            plan
+        };
+        let Some(to_remove) = plan else {
+            return Ok(0);
         };
         if to_remove.is_empty() {
             return Ok(0);
         }
-        to_remove.sort_unstable();
 
         if let Some(persistence) = &self.persistence {
             persistence.delete_concepts(&ns, &to_remove).await?;
         }
-        let apply_result = {
+        let (removed, apply_error) = {
             let mut sing = self.singularity.write().await;
-            to_remove.iter().try_for_each(|id| sing.delete(&ns, id))
+            let mut removed = 0;
+            let mut apply_error = None;
+            for id in &to_remove {
+                match sing.delete(&ns, id) {
+                    Ok(()) => removed += 1,
+                    Err(error) => {
+                        apply_error = Some(error);
+                        break;
+                    }
+                }
+            }
+            (removed, apply_error)
         };
-        if let Err(error) = apply_result {
+        if let Some(error) = apply_error {
             if self.persistence.is_some() {
                 if let Err(reload) = self.reload_namespace_from_rows(&ns).await {
                     return Err(MemoryError::database(format!(
@@ -89,7 +78,7 @@ impl ChaoticSemanticFramework {
             return Err(error);
         }
         self.invalidate_text_index(&ns).await;
-        let count = to_remove.len();
+        let count = removed;
         drop(_mutation);
 
         let duration_ms = start.elapsed_ms();
