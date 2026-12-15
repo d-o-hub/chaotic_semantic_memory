@@ -358,6 +358,12 @@ impl<H: Hypervector + 'static> Singularity<H> {
             })
     }
 
+    /// Evict the least recent concepts until one slot is free.
+    ///
+    /// "Least recent" is `(created_at, id)`, a total order, so which concept a
+    /// capped store keeps does not depend on `HashMap` iteration order or on the
+    /// order rows arrived in. A capacity of zero therefore retains only the
+    /// concept being inserted: every later insert evicts the single resident one.
     fn evict_oldest_if_needed(&mut self, ns: &str) {
         let Some(limit) = self.config.max_concepts else {
             return;
@@ -371,7 +377,11 @@ impl<H: Hypervector + 'static> Singularity<H> {
                 ns_state
                     .concepts
                     .values()
-                    .min_by_key(|c| c.created_at)
+                    .min_by(|a, b| {
+                        a.created_at
+                            .cmp(&b.created_at)
+                            .then_with(|| a.id.cmp(&b.id))
+                    })
                     .map(|c| c.id.clone())
             };
 
@@ -417,6 +427,10 @@ pub fn unix_now_ns() -> u64 {
 pub fn unix_now_ns() -> u64 {
     (js_sys::Date::new_0().get_time() * 1_000_000.0) as u64
 }
+
+#[cfg(test)]
+#[path = "singularity_capacity_tests.rs"]
+mod capacity_tests;
 
 pub fn similarity_cache_key<H: Hypervector>(query: &H, top_k: usize) -> u64 {
     use std::hash::{Hash, Hasher};

@@ -122,8 +122,13 @@ impl ChaoticSemanticFramework {
 
     /// Load namespace data into memory from persistence if not already loaded.
     ///
-    /// The mutation coordinator serializes the read/apply sequence without
-    /// holding state locks across persistence I/O.
+    /// The mutation coordinator serializes the read/build/publish sequence without
+    /// holding state locks across persistence I/O, and the rows are validated and
+    /// assembled by [`Self::build_namespace_candidate`] before anything is
+    /// published — a direct open, this lazy load and a reconciliation therefore
+    /// reject the same rows (#1149). A failed load leaves no namespace entry
+    /// behind, so the next call retries instead of reading an empty namespace as a
+    /// successful load.
     pub(crate) async fn ensure_namespace_loaded(&self, ns: &str) -> Result<()> {
         let _mutation = self.mutation_coordinator.lock().await;
         {
@@ -133,36 +138,17 @@ impl ChaoticSemanticFramework {
             }
         }
 
-        if let Some(persistence) = &self.persistence {
-            let concepts = persistence.load_all_concepts(ns).await?;
-            let associations = persistence.load_all_associations(ns).await?;
-
-            let mut sing = self.singularity.write().await;
-            if !sing.namespaces.contains_key(ns) {
-                for concept in concepts {
-                    if let Err(error) = sing.inject(ns, concept) {
-                        sing.clear(ns);
-                        return Err(error);
-                    }
-                }
-                for (from, to, strength, created_at) in associations {
-                    let state = match sing.ensure_namespace(ns) {
-                        Ok(state) => state,
-                        Err(error) => {
-                            sing.clear(ns);
-                            return Err(error);
-                        }
-                    };
-                    state
-                        .associations
-                        .entry(from)
-                        .or_default()
-                        .insert(to, (strength, created_at));
-                }
+        let Some(rows) = self.read_namespace_rows(ns).await? else {
+            return Ok(());
+        };
+        let candidate = self.build_namespace_candidate(ns, rows).await?;
+        {
+            let sing = self.singularity.read().await;
+            if sing.namespaces.contains_key(ns) {
+                return Ok(());
             }
-            drop(sing);
         }
-
+        self.publish_namespace(ns, candidate).await;
         Ok(())
     }
 
