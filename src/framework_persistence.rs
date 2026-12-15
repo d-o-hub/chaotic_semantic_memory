@@ -158,16 +158,14 @@ impl ChaoticSemanticFramework {
             });
 
             if applies {
-                if let Some(env) = envelope {
-                    if let Err(e) = candidate.index.deserialize(&env.index_data) {
-                        #[cfg(feature = "prometheus")]
-                        crate::observability::prom::record_stale_snapshot_rebuild(
-                            "deserialize_error",
-                        );
-                        warn!(error = %e, "ANN snapshot deserialize failed; rebuilding");
-                        let concepts_map = candidate.concepts.clone();
-                        candidate.index.rebuild(&concepts_map)?;
-                    }
+                if let Some(env) = envelope
+                    && let Err(e) = candidate.index.deserialize(&env.index_data)
+                {
+                    #[cfg(feature = "prometheus")]
+                    crate::observability::prom::record_stale_snapshot_rebuild("deserialize_error");
+                    warn!(error = %e, "ANN snapshot deserialize failed; rebuilding");
+                    let concepts_map = candidate.concepts.clone();
+                    candidate.index.rebuild(&concepts_map)?;
                 }
             } else {
                 if let Some(env) = envelope.as_ref() {
