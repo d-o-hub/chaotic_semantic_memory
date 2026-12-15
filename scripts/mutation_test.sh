@@ -454,7 +454,15 @@ EXCLUDE_ARGS=(
   --exclude-re "replace > with >= in FrameworkBuilder::with_max_associations_per_concept"
   --exclude-re "replace > with .* in FrameworkBuilder::build"
   --exclude-re "ChaoticSemanticFramework::load "
-  --exclude "src/persistence_wasm.rs"
+  # The WASM persistence stub is compiled only under `feature = "wasm"`, which the
+  # native `--lib` profile never enables, so its mutants cannot be killed. The
+  # glob must reach the crate path: the file moved to
+  # `crates/csm-persistence/src/persistence_wasm.rs`, and the old root-relative
+  # `src/persistence_wasm.rs` matched nothing (2026-12-15, PR #1157, measured with
+  # cargo-mutants 27.1.0: `-p csm-persistence --list` with the old glob still listed
+  # 98 mutants from that file, with `**/src/persistence_wasm.rs` none). The stale
+  # glob let the two `clear_namespace_counted` stub mutants score as MISSED.
+  --exclude "**/src/persistence_wasm.rs"
   --exclude-re "replace > with >= in <impl Reranker for MmrReranker>::rerank"
   # Phantom ReturnDefault on a non-Default return type (2026-11-25, #1078,
   # measured twice — artifacts from runs 45643482812 and 45669889227):

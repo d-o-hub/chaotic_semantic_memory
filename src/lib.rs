@@ -268,6 +268,9 @@ pub mod persistence {
         pub async fn clear_namespace(&self, _ns: &str) -> Result<()> {
             unsupported("clear_namespace")
         }
+        pub async fn clear_namespace_counted(&self, _ns: &str) -> Result<usize> {
+            unsupported("clear_namespace_counted")
+        }
     }
 
     #[cfg(test)]
@@ -329,6 +332,8 @@ mod framework_binary_compat_tests;
 mod framework_builder_tests;
 #[cfg(test)]
 mod framework_decay_guard_tests;
+#[cfg(all(test, not(target_arch = "wasm32"), feature = "persistence"))]
+mod framework_namespace_delete_tests;
 #[cfg(test)]
 mod framework_ops_tests;
 #[cfg(all(test, not(target_arch = "wasm32")))]
