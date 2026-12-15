@@ -44,6 +44,7 @@ pub mod framework_events_ce;
 mod framework_graph_rag;
 mod framework_import_apply;
 mod framework_metrics;
+mod framework_namespace_load;
 mod framework_namespaces;
 #[cfg(not(target_arch = "wasm32"))]
 mod framework_ops;
@@ -334,6 +335,8 @@ mod framework_builder_tests;
 mod framework_decay_guard_tests;
 #[cfg(all(test, not(target_arch = "wasm32"), feature = "persistence"))]
 mod framework_namespace_delete_tests;
+#[cfg(all(test, not(target_arch = "wasm32"), feature = "persistence"))]
+mod framework_namespace_load_tests;
 #[cfg(test)]
 mod framework_ops_tests;
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -344,6 +347,8 @@ mod framework_persistence_reconcile_tests;
 mod framework_persistence_tests;
 #[cfg(test)]
 mod framework_rerank_tests;
+#[cfg(all(test, not(target_arch = "wasm32"), feature = "persistence"))]
+mod framework_snapshot_tests;
 #[cfg(test)]
 mod framework_traversal_tests;
 #[cfg(test)]

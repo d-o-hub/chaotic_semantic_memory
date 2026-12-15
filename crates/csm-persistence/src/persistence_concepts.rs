@@ -253,7 +253,11 @@ impl Persistence {
         }
     }
 
-    /// Load all concepts from the database for a specific namespace
+    /// Load all concepts from the database for a specific namespace.
+    ///
+    /// Rows come back oldest first with the concept id as a stable tie-break, so a
+    /// capped namespace retains the same concepts no matter what order the storage
+    /// engine would otherwise deliver them in (#1150).
     pub async fn load_all_concepts<H: csm_core_lib::hyperdim::Hypervector>(
         &self,
         ns: &str,
@@ -264,7 +268,8 @@ impl Persistence {
         let mut rows = conn
             .query(
                 "SELECT id, vector, metadata, created_at, modified_at, expires_at, canonical_concept_ids_json
-                 FROM csm_concepts WHERE namespace = ?1",
+                 FROM csm_concepts WHERE namespace = ?1
+                 ORDER BY created_at ASC, id ASC",
                 params![ns],
             )
             .await

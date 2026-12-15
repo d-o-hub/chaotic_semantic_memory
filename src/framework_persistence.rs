@@ -8,6 +8,9 @@ use tracing::warn;
 
 use crate::framework::ChaoticSemanticFramework;
 use crate::framework_events::MemoryEvent;
+use crate::framework_namespace_load::{
+    snapshot_applies, snapshot_rejection_reason, snapshot_retention_fingerprint,
+};
 use crate::index_envelope::{IndexSnapshotEnvelope, backend_fingerprint};
 use crate::singularity::{Concept, ConceptDiff, ConceptVersion};
 use csm_core_lib::error::{MemoryError, Result};
@@ -20,13 +23,21 @@ impl ChaoticSemanticFramework {
             #[cfg(not(target_arch = "wasm32"))]
             let p_start = std::time::Instant::now();
 
+            // The coordinator closes the gap between a durable commit and the
+            // memory apply that belongs to it: without it a checkpoint can read the
+            // new revision around an old index and save that snapshot as current
+            // (#1148). Its scope is this process; another client is still kept
+            // honest by the revision check below.
+            let _mutation = self.mutation_coordinator.lock().await;
+
             // Snapshot under short locks; re-check revision after unlock so we never
             // stamp a current revision onto an incomplete index (TOCTOU, ADR-0093).
             let ns = self.namespace.read().await.clone();
             let rev_before = persistence.get_namespace_revision(&ns).await?;
-            let (index_data, fingerprint) = {
+            let (index_data, fingerprint, retention) = {
                 let sing = self.singularity.read().await;
                 let fingerprint = backend_fingerprint(&sing.config.index_backend);
+                let retention = snapshot_retention_fingerprint(&sing.config);
                 let index_data = match sing.get_namespace(&ns) {
                     Some(ns_state) => match ns_state.index.serialize() {
                         Ok(data) if !data.is_empty() => Some(data),
@@ -39,13 +50,14 @@ impl ChaoticSemanticFramework {
                     None => None,
                 };
                 drop(sing);
-                (index_data, fingerprint)
+                (index_data, fingerprint, retention)
             };
 
             if let Some(index_data) = index_data {
                 let rev_after = persistence.get_namespace_revision(&ns).await?;
                 if rev_after == rev_before {
-                    let envelope = IndexSnapshotEnvelope::new(rev_after, fingerprint, index_data);
+                    let envelope = IndexSnapshotEnvelope::new(rev_after, fingerprint, index_data)
+                        .with_retention(retention);
                     persistence
                         .save_index_envelope(&ns, "main", &envelope)
                         .await?;
@@ -91,13 +103,15 @@ impl ChaoticSemanticFramework {
             #[cfg(not(target_arch = "wasm32"))]
             let p_start = std::time::Instant::now();
 
-            // Namespace string + all durable I/O without holding singularity locks.
+            // One coordinated read/build/publish: a writer cannot commit and
+            // apply between the rows this load reads and the state it clears,
+            // which is how an older row set used to overwrite newer state (#1148).
+            let _mutation = self.mutation_coordinator.lock().await;
+
             let ns = self.namespace.read().await.clone();
-            let concepts = persistence.load_all_concepts(&ns).await?;
-            for concept in &concepts {
-                self.validate_concept(concept)?;
-            }
-            let all_associations = persistence.load_all_associations(&ns).await?;
+            let Some(rows) = self.read_namespace_rows(&ns).await? else {
+                return Ok(());
+            };
             let revision = persistence.get_namespace_revision(&ns).await?;
             // Corrupt/legacy envelopes degrade to rebuild (rows authoritative).
             let envelope = match persistence.load_index_envelope(&ns, "main").await {
@@ -115,63 +129,46 @@ impl ChaoticSemanticFramework {
                 }
             };
 
-            let expected_fingerprint = {
+            let (expected_fingerprint, retention) = {
                 let sing = self.singularity.read().await;
-                backend_fingerprint(&sing.config.index_backend)
+                (
+                    backend_fingerprint(&sing.config.index_backend),
+                    snapshot_retention_fingerprint(&sing.config),
+                )
             };
 
-            {
-                let mut sing = self.singularity.write().await;
-                sing.clear(&ns);
-                for concept in concepts {
-                    sing.inject(&ns, concept)?;
-                }
-                for (from_id, to_id, strength, created_at) in all_associations {
-                    let ns_state = sing.ensure_namespace(&ns)?;
-                    let neighbors = ns_state.associations.entry(from_id).or_default();
-                    neighbors.insert(to_id, (strength, created_at));
-                }
+            let mut candidate = self.build_namespace_candidate(&ns, rows).await?;
+            let applies = envelope.as_ref().is_some_and(|env| {
+                snapshot_applies(env, revision, &expected_fingerprint, &retention)
+            });
 
-                let apply_snapshot = envelope.as_ref().is_some_and(|env| {
-                    env.namespace_revision == revision
-                        && env.backend_fingerprint == expected_fingerprint
-                });
-
-                if apply_snapshot {
-                    if let Some(env) = envelope {
-                        let ns_state = sing.ensure_namespace(&ns)?;
-                        if let Err(e) = ns_state.index.deserialize(&env.index_data) {
-                            #[cfg(feature = "prometheus")]
-                            crate::observability::prom::record_stale_snapshot_rebuild(
-                                "deserialize_error",
-                            );
-                            warn!(error = %e, "ANN snapshot deserialize failed; rebuilding");
-                            let concepts_map = ns_state.concepts.clone();
-                            ns_state.index.rebuild(&concepts_map)?;
-                        }
-                    }
-                } else {
-                    if let Some(env) = envelope.as_ref() {
-                        let reason = if env.namespace_revision != revision {
-                            "revision_mismatch"
-                        } else {
-                            "backend_mismatch"
-                        };
-                        #[cfg(feature = "prometheus")]
-                        crate::observability::prom::record_stale_snapshot_rebuild(reason);
-                        warn!(
-                            revision,
-                            expected = %expected_fingerprint,
-                            reason,
-                            "rejecting stale or incompatible ANN snapshot; rebuilding from rows"
-                        );
-                    }
-                    let ns_state = sing.ensure_namespace(&ns)?;
-                    let concepts_map = ns_state.concepts.clone();
-                    ns_state.index.rebuild(&concepts_map)?;
+            if applies {
+                if let Some(env) = envelope
+                    && let Err(e) = candidate.index.deserialize(&env.index_data)
+                {
+                    #[cfg(feature = "prometheus")]
+                    crate::observability::prom::record_stale_snapshot_rebuild("deserialize_error");
+                    warn!(error = %e, "ANN snapshot deserialize failed; rebuilding");
+                    let concepts_map = candidate.concepts.clone();
+                    candidate.index.rebuild(&concepts_map)?;
                 }
+            } else {
+                if let Some(env) = envelope.as_ref() {
+                    let reason = snapshot_rejection_reason(env, revision, &retention);
+                    #[cfg(feature = "prometheus")]
+                    crate::observability::prom::record_stale_snapshot_rebuild(reason);
+                    warn!(
+                        revision,
+                        expected = %expected_fingerprint,
+                        retention = %retention,
+                        reason,
+                        "rejecting stale or incompatible ANN snapshot; rebuilding from rows"
+                    );
+                }
+                let concepts_map = candidate.concepts.clone();
+                candidate.index.rebuild(&concepts_map)?;
             }
-            self.invalidate_text_index(&ns).await;
+            self.publish_namespace(&ns, candidate).await;
 
             #[cfg(not(target_arch = "wasm32"))]
             {
@@ -192,17 +189,18 @@ impl ChaoticSemanticFramework {
     #[allow(clippy::significant_drop_tightening)]
     #[tracing::instrument(err, skip(self))]
     pub async fn load_merge(&self) -> Result<()> {
-        if let Some(ref persistence) = self.persistence {
+        if self.persistence.is_some() {
+            // Same coordination as `load_replace`: a merge must not reintroduce an
+            // id another in-process writer deleted while these rows were read (#1148).
+            let _mutation = self.mutation_coordinator.lock().await;
             let ns = self.namespace.read().await.clone();
-            let concepts = persistence.load_all_concepts(&ns).await?;
-            for concept in &concepts {
-                self.validate_concept(concept)?;
-            }
-            let all_associations = persistence.load_all_associations(&ns).await?;
+            let Some(rows) = self.read_namespace_rows(&ns).await? else {
+                return Ok(());
+            };
 
             {
                 let mut sing = self.singularity.write().await;
-                for concept in &concepts {
+                for concept in &rows.concepts {
                     if sing.get(&ns, &concept.id).is_some() {
                         warn!(
                             concept_id = %concept.id,
@@ -210,9 +208,20 @@ impl ChaoticSemanticFramework {
                         );
                         continue;
                     }
-                    sing.inject(&ns, (*concept).clone())?;
+                    sing.inject(&ns, concept.clone())?;
                 }
-                for (from_id, to_id, strength, created_at) in all_associations {
+                for (from_id, to_id, strength, created_at) in rows.associations {
+                    let both_resident =
+                        sing.get(&ns, &from_id).is_some() && sing.get(&ns, &to_id).is_some();
+                    if !both_resident {
+                        warn!(
+                            namespace = %ns,
+                            from_id = %from_id,
+                            to_id = %to_id,
+                            "durable association skipped: endpoint is not resident"
+                        );
+                        continue;
+                    }
                     let ns_state = sing.ensure_namespace(&ns)?;
                     let neighbors = ns_state.associations.entry(from_id).or_default();
                     neighbors.insert(to_id, (strength, created_at));
@@ -329,30 +338,22 @@ impl ChaoticSemanticFramework {
     }
 
     /// Reload one namespace from authoritative concept/association rows.
-    #[allow(clippy::significant_drop_tightening)] // inject + rebuild under one write lock
+    ///
+    /// The rows are read, validated and assembled into a candidate before the
+    /// resident state is replaced, so a rejection leaves the previous state intact
+    /// and a caller learns the reconciliation failed instead of keeping a half
+    /// loaded namespace (#1149).
     pub(crate) async fn reload_namespace_from_rows(&self, ns: &str) -> Result<()> {
-        let Some(ref persistence) = self.persistence else {
+        if self.persistence.is_none() {
             return Ok(());
-        };
+        }
         #[cfg(feature = "prometheus")]
         crate::observability::prom::record_persistence_reconciliation();
-        let concepts = persistence.load_all_concepts(ns).await?;
-        let associations = persistence.load_all_associations(ns).await?;
-        let mut sing = self.singularity.write().await;
-        sing.clear(ns);
-        for concept in concepts {
-            sing.inject(ns, concept)?;
-        }
-        for (from_id, to_id, strength, created_at) in associations {
-            let ns_state = sing.ensure_namespace(ns)?;
-            let neighbors = ns_state.associations.entry(from_id).or_default();
-            neighbors.insert(to_id, (strength, created_at));
-        }
-        let ns_state = sing.ensure_namespace(ns)?;
-        let concepts_map = ns_state.concepts.clone();
-        ns_state.index.rebuild(&concepts_map)?;
-        drop(sing);
-        self.invalidate_text_index(ns).await;
+        let Some(rows) = self.read_namespace_rows(ns).await? else {
+            return Ok(());
+        };
+        let candidate = self.build_namespace_candidate(ns, rows).await?;
+        self.publish_namespace(ns, candidate).await;
         Ok(())
     }
 
