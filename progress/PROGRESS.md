@@ -3318,3 +3318,47 @@ rerun. #1135 merged as `f6ebd3e1`; #1137 follows with the memory-skill gate, AGE
   `NotFound`, one version per call, a failed update never reaches the durable
   rows) plus one CLI case asserting `vector_preview` is unchanged after a
   rejected update.
+
+
+## 2026-12-14 — Two open issues implemented to PRs, after roasting all eight
+
+- Roasted every open issue against `main` @ `00f0d7fb` before writing code; the two with a
+  measurable, reproducible premise became PRs in this session
+  (`plans/PR_ROAST_2026_12_14.md` holds the verdict for all eight, including the ordering of
+  the six deferred ones and the owner-only #1070).
+- **#1147 -> PR #1153.** Reproduced on the built binary: `csm --database t.db delete --force
+  --namespace <129 bytes> b1` exited 0 and removed `b1` from `_default`. `with_namespace` had
+  validated, warned and kept the previous selection, so the command acted on a namespace the
+  caller never named. It now stores the value verbatim, `build()` validates it before opening
+  any storage, and `create_framework_advanced` refuses first with `CliError::Validation`
+  (exit 5). Eight lib contracts + six CLI cases; five of each are red without the fix.
+- **#1141 -> PR #1154.** Reproduced with a logging `do-harness` stub:
+  `--extra --apply --base origin/main` forwarded `--apply` to **both** passes while the
+  wrapper's APPLY stayed 0 (and still printed "dry run by default"), sent `--base` to the
+  orphans pass that refuses it, and ran both passes in the caller's cwd although it had just
+  validated REPO_ROOT. `--extra` is now an allowlist router, `--base` is first-class and
+  routes to the worktrees pass, both passes run from REPO_ROOT with caller-relative paths made
+  absolute first, and the first failing pass stops the run with its own exit code. Fixture
+  18 -> 45 cases; restoring the old wrapper leaves 18 of them red.
+- The `fix/framework-atomic-combined-update` checkout at session start was **already landed**
+  on `main`: `git diff origin/main <branch>` was empty for every source file, so it needed no
+  PR. Its `csm update` atomicity work is the `action_last_completed` prior to this session.
+
+
+## 2026-12-14 (later) — #1151 implemented as PR #1157; two process defects found by CI
+
+- **#1151 -> PR #1157.** `delete_namespace` answered from the in-memory map and then cleared
+  storage: a namespace that existed only on disk reported `Ok(0)` after deleting real rows,
+  and a capped handle reported its resident count (1 of 3). `Persistence::
+  clear_namespace_counted` returns the `csm_concepts` changed-row count of the clearing
+  transaction's own `DELETE`; the framework uses it when persistence is enabled, keeps the
+  memory count otherwise, and `list_namespaces` now propagates the storage error and merges
+  through a `BTreeSet`. Seven new lib cases in `src/framework_namespace_delete_tests.rs` —
+  four red on `main`, seven green after. `persistence_ops.rs` hit 508 lines, so the clear
+  operations moved to `persistence_clear.rs`.
+- PR #1156 was closed and re-created as #1157: its second commit used scope `docs(llms)`,
+  which `scope-enum` does not list, and the PR could only have gone green by adding another
+  scope or rewriting a pushed head (rule 10 says re-create).
+- PR #1154's red `lint` was the **script catalog** gate, not LOC: the wrapper's first doc
+  line is catalogued, and the CI step named "LOC gate" runs the whole `scripts/validate.sh`.
+  Regenerated with `scripts/gen_script_catalog.py` in its own commit.

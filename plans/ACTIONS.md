@@ -16,6 +16,14 @@
 > reconciliation snapshot the file. Do not re-add completed entries.
 
 ```yaml
+# Last session note 2026-12-14: the queue stays empty. Eight issues were roasted
+# (plans/PR_ROAST_2026_12_14.md); two became PRs — #1147 -> #1153 and #1141 -> #1154 —
+# and neither is queued because both completed inside the session that started them.
+# The six deferred issues are sequenced there rather than queued here: #1151 (durable
+# deletion counts) before #1152's count half, and #1148 (coordinate reloads with durable
+# mutations) together with #1149 (staged namespace loads), because both edit the same four
+# functions in src/framework_persistence.rs. #1070 is owner-only (revoke the legacy
+# crates.io token) and has no code change to make.
 # Queue empty as of 2026-11-08 (roast_and_close_zero_impact_prs_1016_1017_1018).
 # The #1015 keeper, publish_crates_io_over_oidc_from_dispatch (ADR-0104), landed as
 # 53052df1 immediately before this triage and is recorded in GOAP_STATE.md.
