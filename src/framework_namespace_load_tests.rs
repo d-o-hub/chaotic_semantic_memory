@@ -338,3 +338,87 @@ async fn concurrent_persist_and_insert_complete_without_deadlock() {
     assert_eq!(resident_ids(&fw, "_default").await.len(), 8);
     fw.persist().await.unwrap();
 }
+
+#[cfg(feature = "ann-lsh")]
+#[tokio::test]
+async fn persist_writes_a_snapshot_a_stateful_backend_can_restore() {
+    // The brute-force index is stateless and serializes to nothing, so this path
+    // only exists for a stateful backend — the case the envelope was designed for.
+    let dir = tempdir().unwrap();
+    let db_path = dir.path().join("envelope.db");
+    let db = db_path.to_str().unwrap();
+
+    let fw = ChaoticSemanticFramework::builder()
+        .with_local_db(db)
+        .with_index_backend(csm_memory::index::IndexBackend::Lsh {
+            num_tables: 4,
+            hash_bits: 8,
+        })
+        .build()
+        .await
+        .unwrap();
+    fw.inject_concept("kept", HVec10240::random())
+        .await
+        .unwrap();
+    fw.persist().await.unwrap();
+
+    let persistence = fw.persistence.as_ref().unwrap();
+    let envelope = persistence
+        .load_index_envelope("_default", "main")
+        .await
+        .unwrap()
+        .expect("persist must store an index envelope for the namespace it snapshotted");
+    assert_eq!(
+        envelope.retention_fingerprint,
+        csm_memory::index_envelope::RETENTION_FULL
+    );
+    let revision = persistence
+        .get_namespace_revision("_default")
+        .await
+        .unwrap();
+    assert_eq!(
+        envelope.namespace_revision, revision,
+        "the stored snapshot must carry the revision it was taken at"
+    );
+}
+
+#[tokio::test]
+async fn load_merge_skips_an_edge_whose_endpoint_the_cap_pruned() {
+    let dir = tempdir().unwrap();
+    let db_path = dir.path().join("merge_edges.db");
+    let db = db_path.to_str().unwrap();
+    seed_rows(
+        db,
+        "_default",
+        &[
+            seeded_concept("oldest", 10, 0),
+            seeded_concept("newest", 20, 0),
+        ],
+    )
+    .await;
+    {
+        let persistence = csm_persistence::Persistence::new_local(db).await.unwrap();
+        persistence
+            .save_association("_default", "oldest", "newest", 0.5)
+            .await
+            .unwrap();
+        persistence.checkpoint().await.unwrap();
+    }
+
+    let fw = ChaoticSemanticFramework::builder()
+        .with_local_db(db)
+        .with_max_concepts(1)
+        .build()
+        .await
+        .unwrap();
+    fw.load_merge().await.unwrap();
+
+    let sing = fw.singularity();
+    let guard = sing.read().await;
+    let state = guard.get_namespace("_default").unwrap();
+    assert!(
+        !state.associations.contains_key("oldest"),
+        "a merge must not resurrect an edge whose source the cap pruned"
+    );
+    drop(guard);
+}

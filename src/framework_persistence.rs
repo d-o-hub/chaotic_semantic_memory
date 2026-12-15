@@ -8,25 +8,12 @@ use tracing::warn;
 
 use crate::framework::ChaoticSemanticFramework;
 use crate::framework_events::MemoryEvent;
+use crate::framework_namespace_load::{
+    snapshot_applies, snapshot_rejection_reason, snapshot_retention_fingerprint,
+};
 use crate::index_envelope::{IndexSnapshotEnvelope, backend_fingerprint};
 use crate::singularity::{Concept, ConceptDiff, ConceptVersion};
 use csm_core_lib::error::{MemoryError, Result};
-
-/// Resident retention an ANN snapshot was taken under.
-///
-/// A snapshot only ever describes the concepts resident when it was written, so
-/// the capacity is part of what makes it applicable: without it a full index
-/// saved before the cap changed passed the revision and backend checks and was
-/// restored into a capped namespace, reintroducing every pruned id (#1150).
-fn snapshot_retention_fingerprint(config: &crate::singularity::SingularityConfig) -> String {
-    match config.max_concepts {
-        Some(cap) => format!(
-            "max_concepts={cap}|max_associations={:?}",
-            config.max_associations_per_concept
-        ),
-        None => csm_memory::index_envelope::RETENTION_FULL.to_string(),
-    }
-}
 
 impl ChaoticSemanticFramework {
     /// Persist all data to storage (checkpoint + revisioned ANN snapshot).
@@ -152,9 +139,7 @@ impl ChaoticSemanticFramework {
 
             let mut candidate = self.build_namespace_candidate(&ns, rows).await?;
             let applies = envelope.as_ref().is_some_and(|env| {
-                env.namespace_revision == revision
-                    && env.backend_fingerprint == expected_fingerprint
-                    && env.retention_matches(&retention)
+                snapshot_applies(env, revision, &expected_fingerprint, &retention)
             });
 
             if applies {
@@ -169,13 +154,7 @@ impl ChaoticSemanticFramework {
                 }
             } else {
                 if let Some(env) = envelope.as_ref() {
-                    let reason = if env.namespace_revision != revision {
-                        "revision_mismatch"
-                    } else if !env.retention_matches(&retention) {
-                        "retention_mismatch"
-                    } else {
-                        "backend_mismatch"
-                    };
+                    let reason = snapshot_rejection_reason(env, revision, &retention);
                     #[cfg(feature = "prometheus")]
                     crate::observability::prom::record_stale_snapshot_rebuild(reason);
                     warn!(
@@ -219,7 +198,6 @@ impl ChaoticSemanticFramework {
                 return Ok(());
             };
 
-            let mut dropped_edges = 0_usize;
             {
                 let mut sing = self.singularity.write().await;
                 for concept in &rows.concepts {
@@ -236,19 +214,17 @@ impl ChaoticSemanticFramework {
                     let both_resident =
                         sing.get(&ns, &from_id).is_some() && sing.get(&ns, &to_id).is_some();
                     if !both_resident {
-                        dropped_edges += 1;
+                        warn!(
+                            namespace = %ns,
+                            from_id = %from_id,
+                            to_id = %to_id,
+                            "durable association skipped: endpoint is not resident"
+                        );
                         continue;
                     }
                     let ns_state = sing.ensure_namespace(&ns)?;
                     let neighbors = ns_state.associations.entry(from_id).or_default();
                     neighbors.insert(to_id, (strength, created_at));
-                }
-                if dropped_edges > 0 {
-                    warn!(
-                        namespace = %ns,
-                        dropped_edges,
-                        "durable associations whose endpoint is not resident were dropped"
-                    );
                 }
                 // Rebuild from final union; never replace with a persisted-only snapshot.
                 let ns_state = sing.ensure_namespace(&ns)?;

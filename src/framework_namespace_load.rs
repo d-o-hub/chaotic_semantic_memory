@@ -7,6 +7,7 @@
 //! (#1149).
 
 use crate::framework::ChaoticSemanticFramework;
+use crate::index_envelope::IndexSnapshotEnvelope;
 use crate::singularity::{Concept, Singularity};
 use csm_core_lib::error::{MemoryError, Result};
 use csm_memory::NamespaceState;
@@ -16,6 +17,57 @@ use tracing::warn;
 pub(crate) struct NamespaceRows {
     pub(crate) concepts: Vec<Concept>,
     pub(crate) associations: Vec<(String, String, f32, u64)>,
+}
+
+/// Resident retention an ANN snapshot was taken under.
+///
+/// A snapshot only ever describes the concepts resident when it was written, so
+/// the capacity is part of what makes it applicable: without it a full index
+/// saved before the cap changed passed the revision and backend checks and was
+/// restored into a capped namespace, reintroducing every pruned id (#1150).
+pub(crate) fn snapshot_retention_fingerprint(
+    config: &crate::singularity::SingularityConfig,
+) -> String {
+    match config.max_concepts {
+        Some(cap) => format!(
+            "max_concepts={cap}|max_associations={:?}",
+            config.max_associations_per_concept
+        ),
+        None => csm_memory::index_envelope::RETENTION_FULL.to_string(),
+    }
+}
+
+/// Whether a stored ANN snapshot describes the namespace it is being loaded into.
+///
+/// All three identities have to agree: the rows it was derived from (revision),
+/// the index implementation that produced it (backend) and the concepts that were
+/// resident (retention). A snapshot that fails any of them is rebuilt from rows
+/// rather than applied over them.
+pub(crate) fn snapshot_applies(
+    envelope: &IndexSnapshotEnvelope,
+    revision: u64,
+    backend_fingerprint: &str,
+    retention_fingerprint: &str,
+) -> bool {
+    envelope.namespace_revision == revision
+        && envelope.backend_fingerprint == backend_fingerprint
+        && envelope.retention_matches(retention_fingerprint)
+}
+
+/// Name the first identity a rejected snapshot failed, for the warning and the
+/// stale-rebuild metric.
+pub(crate) fn snapshot_rejection_reason(
+    envelope: &IndexSnapshotEnvelope,
+    revision: u64,
+    retention_fingerprint: &str,
+) -> &'static str {
+    if envelope.namespace_revision != revision {
+        "revision_mismatch"
+    } else if !envelope.retention_matches(retention_fingerprint) {
+        "retention_mismatch"
+    } else {
+        "backend_mismatch"
+    }
 }
 
 impl ChaoticSemanticFramework {
@@ -60,11 +112,15 @@ impl ChaoticSemanticFramework {
             scratch.inject(ns, concept)?;
         }
 
-        let mut dropped_edges = 0_usize;
         for (from, to, strength, created_at) in rows.associations {
             let both_resident = scratch.get(ns, &from).is_some() && scratch.get(ns, &to).is_some();
             if !both_resident {
-                dropped_edges += 1;
+                warn!(
+                    namespace = %ns,
+                    from_id = %from,
+                    to_id = %to,
+                    "durable association skipped: endpoint is not resident"
+                );
                 continue;
             }
             let state = scratch.ensure_namespace(ns)?;
@@ -73,13 +129,6 @@ impl ChaoticSemanticFramework {
                 .entry(from)
                 .or_default()
                 .insert(to, (strength, created_at));
-        }
-        if dropped_edges > 0 {
-            warn!(
-                namespace = %ns,
-                dropped_edges,
-                "durable associations whose endpoint is not resident were dropped"
-            );
         }
 
         scratch
