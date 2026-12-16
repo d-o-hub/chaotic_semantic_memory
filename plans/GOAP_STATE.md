@@ -375,7 +375,37 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: implement_open_issues_1147_1141   # 2026-12-14: two of the eight open
+  action_last_completed: implement_open_issues_1158_1152_1148_1149_1150   # 2026-12-15: the five
+                               #   code issues the 2026-12-14 roast deferred, merged as three PRs —
+                               #   #1159 -> a7c0118 (#1158), #1160 -> 4daa30a (#1152) and #1161 ->
+                               #   0a67f0b (#1148/#1149/#1150). Each head was green when the owner
+                               #   merged it, and main's ci.yml run is green on all three merge
+                               #   commits (49602138436, 49636020307, 49652695374).
+                               #   #1158: `index-dir --sync` treated "carries a source" as
+                               #   ownership, so shrinking docs/a.md deleted a manual concept and a
+                               #   JSONL import that merely pointed at it (measured red: 3 deletions
+                               #   where 1 was obsolete), and a glob match overrode another run's
+                               #   explicit scope (2 instead of 1). Ownership is evidence now — the
+                               #   `producer: index-dir` marker, or a legacy `md:<path>:<level>:<idx>`
+                               #   id whose own metadata names that path — and a present `scope` that
+                               #   differs vetoes deletion.
+                               #   #1152: both purges re-scanned the graph until the set stopped
+                               #   growing, and the in-memory path counted its plan before deleting, so
+                               #   a dangling edge reported 3 removals for the 2 concepts it could
+                               #   remove. One read-only planner (plan_expired_purge) walks a work
+                               #   queue plus visited set, shared by both paths, and both count only
+                               #   successful deletions.
+                               #   #1148/#1149/#1150 shipped as one sequence because they share the
+                               #   same four functions in src/framework_persistence.rs: loads validate
+                               #   rows and assemble a candidate before publishing (a rejected lazy
+                               #   load no longer leaves an empty namespace behind), persist,
+                               #   load_replace and load_merge take the mutation coordinator, and
+                               #   capped reloads are deterministic — ORDER BY created_at, id,
+                               #   (created_at, id) eviction, resident-only edges, and a retention
+                               #   fingerprint in the index envelope (version 2) so a capped
+                               #   checkpoint is never mistaken for a full index. Four of the six new
+                               #   cases were red without the fix.
+                               #   Prior: implement_open_issues_1147_1141   # 2026-12-14: two of the eight open
                                #   issues implemented to PRs, each roasted against a measured
                                #   reproduction before any code was written
                                #   (plans/PR_ROAST_2026_12_14.md).
