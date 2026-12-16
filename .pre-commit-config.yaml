@@ -50,18 +50,22 @@ repos:
         pass_filenames: false
         stages: [pre-commit]
 
+      # THOROUGH: shellcheck — the same opt-in gate validate.sh runs, so the
+      # framework config needs no third-party pin (the previous one, a
+      # `shellcheck-precommit` mirror, was deleted upstream — issue #1162).
+      - id: shellcheck
+        name: shellcheck (thorough, opt-in)
+        entry: bash scripts/run-shellcheck-optional.sh
+        language: system
+        types: [shell]
+        pass_filenames: true
+
   - repo: https://github.com/alessandrojcm/commitlint-pre-commit-hook
     rev: v9.21.0
     hooks:
       - id: commitlint
         stages: [commit-msg]
         additional_dependencies: ['@commitlint/config-conventional']
-
-  - repo: https://github.com/shellcheck-contrib/shellcheck-precommit
-    rev: v0.10.0
-    hooks:
-      - id: shellcheck
-        args: ["--severity=warning"]
 
   - repo: https://github.com/adrienverge/yamllint.git
     rev: v1.35.1

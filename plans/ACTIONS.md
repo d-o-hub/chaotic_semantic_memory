@@ -16,6 +16,10 @@
 > reconciliation snapshot the file. Do not re-add completed entries.
 
 ```yaml
+# Last session note 2026-12-16: the queue stays empty. #1162 — the pre-commit shellcheck hook
+# pinned a 404 upstream and blocked every commit on a clean clone — is implemented in the
+# session that started it (plans/PR_ROAST_2026_12_16.md), so it is not queued. #1070 remains
+# owner-only (revoke the legacy crates.io token; no code change exists).
 # Last session note 2026-12-15: the queue stays empty and the six remaining issues from
 # the 2026-12-14 roast are resolved. #1151 landed earlier as #1157; the other five were
 # implemented in the 2026-12-15 session as three PRs, none of them queued here because each

@@ -1803,3 +1803,21 @@ while all eight shards were green: a shard never enforces the threshold, the agg
   `dist.txt` — makes the hook's own command pass, so no hook had to be skipped. `openssl-sys`
   needs the same treatment: `OPENSSL_INCLUDE_DIR=/usr/include/node OPENSSL_LIB_DIR=<dir with
   libssl.so/libcrypto.so symlinks> OPENSSL_NO_PKG_CONFIG=1`.
+- **A dead `repo:` pin is a whole-config failure, not a one-hook failure.** `pre-commit` builds
+  every environment it needs before it runs anything, so one 404 upstream
+  (`shellcheck-contrib/shellcheck-precommit`) made `pre-commit install` + commit impossible on a
+  clean clone; `SKIP=<hook>` cannot help because the failure is at environment construction.
+  Reproduce by pointing `pre-commit run --config <old-file>` at the previous config — the exit
+  code (3) and the `repository ... not found` line are the evidence, and a rewrite needs that
+  measurement rather than the issue's word for it.
+- **Prefer the repository's own gate over a re-pin when the pin is a supply chain.**
+  `koalaman/shellcheck-precommit` exists but is a `language: docker_image` hook, so repointing
+  would trade a 404 for "Docker required to commit" on every host. Delegating to
+  `scripts/run-shellcheck-optional.sh` reuses the gate `validate.sh` runs (same
+  `--severity=error`, same opt-in env var, clean skip when the binary is missing) and keeps the
+  hook id `shellcheck` for `SKIP=shellcheck`.
+- **Prove a delegated hook's argv, don't assume it.** `pre-commit` appends the selected filenames
+  after `entry`, so `entry: bash scripts/run-shellcheck-optional.sh` with `types: [shell]`
+  reaches the gate as `--severity=error <files>` — measured with a stub `shellcheck` on `PATH`
+  under `pre-commit run -v`. It also means the old `args: ["--severity=warning"]` had to go:
+  appending it after the gate's own flag is ambiguous, and the repo standard is `error`.

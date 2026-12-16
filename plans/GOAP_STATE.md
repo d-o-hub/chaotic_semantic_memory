@@ -375,7 +375,24 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: implement_open_issues_1158_1152_1148_1149_1150   # 2026-12-15: the five
+  action_last_completed: fix_precommit_shellcheck_pin_1162   # 2026-12-16: the pre-commit framework
+                               #   could not build ANY hook environment on a clean clone because
+                               #   `.pre-commit-config.yaml` pinned `shellcheck-contrib/`
+                               #   `shellcheck-precommit` v0.10.0 and that repository is a 404.
+                               #   Measured on origin/main 0a67f0b4: `pre-commit run shellcheck`
+                               #   exits 3 with `remote: Repository not found.` before a single
+                               #   hook runs. The pin is gone; shellcheck is now a `repo: local`
+                               #   hook that delegates to `scripts/run-shellcheck-optional.sh`,
+                               #   the same opt-in gate `validate.sh` calls (--severity=error,
+                               #   skips when the binary is absent), so no third-party pin and
+                               #   no docker image are needed. Verified after the change: all
+                               #   five environments initialise, the hook passes with the opt-in
+                               #   off and on, forwards `--severity=error <shell files>` (argv
+                               #   captured with a stub), and does not select non-shell files.
+                               #   #1162 closes with this PR; #1070 stays owner-only (revoke the
+                               #   legacy crates.io token).
+                               #   Prior: implement_open_issues_1158_1152_1148_1149_1150
+                               #   (2026-12-15): the five
                                #   code issues the 2026-12-14 roast deferred, merged as three PRs —
                                #   #1159 -> a7c0118 (#1158), #1160 -> 4daa30a (#1152) and #1161 ->
                                #   0a67f0b (#1148/#1149/#1150). Each head was green when the owner
