@@ -3399,3 +3399,21 @@ Outstanding: #1070 (owner revokes the legacy crates.io token) and #1162 (the
 `shellcheck-contrib/shellcheck-precommit` pin in `.pre-commit-config.yaml` points at a
 repository that now returns 404, so the pre-commit framework cannot build any hook
 environment on a fresh clone).
+## 2026-12-16 — `shellcheck` hook without the dead upstream pin (#1162)
+
+- **#1162 -> this PR.** `.pre-commit-config.yaml` pinned
+  `shellcheck-contrib/shellcheck-precommit` at `v0.10.0`; that repository is a 404, so the
+  framework could not build *any* hook environment and a clean clone could not commit. Measured
+  on `origin/main` `0a67f0b4`: `pre-commit run shellcheck --files scripts/validate.sh` exits 3
+  with `remote: Repository not found.` / `repository ... not found`. The environments for
+  `pre-commit-hooks`, commitlint, yamllint and markdownlint never got built either.
+- The dead entry is replaced by a `repo: local` hook that delegates to
+  `scripts/run-shellcheck-optional.sh` — the gate `scripts/validate.sh` already calls, opt-in via
+  `CSM_ENABLE_SHELLCHECK=true`, `--severity=error`, and a clean skip when the binary is absent.
+  No third-party pin and no `language: docker_image` dependency (the canonical replacement,
+  `koalaman/shellcheck-precommit` v0.10.0, is a docker hook and would demand Docker on every
+  committing host).
+- Verified after the change: `pre-commit validate-config` passes; all five environments
+  initialise; the hook reports `Passed` with the opt-in off and on; with a `shellcheck` stub on
+  `PATH` it forwards `--severity=error scripts/validate.sh scripts/run-shellcheck-optional.sh`;
+  `--files README.md` is `(no files to check)Skipped`, so `types: [shell]` still filters.
