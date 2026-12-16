@@ -3366,3 +3366,36 @@ rerun. #1135 merged as `f6ebd3e1`; #1137 follows with the memory-skill gate, AGE
   `csm-persistence` (4 lib cases, 4/4 mutants caught) and widened the stale WASM-stub exclude
   in `scripts/mutation_test.sh` to `**/src/persistence_wasm.rs`. Measured locally with
   cargo-mutants 27.1.0: 11 mutants after excludes, 10 caught, 1 unviable.
+
+### 2026-12-15 — the five deferred issues landed as three PRs
+
+The 2026-12-14 roast left five code issues plus owner-only #1070. All five are merged and
+main's `ci.yml` run is green on each of the three merge commits.
+
+- **#1159 -> `a7c0118` (#1158)** — `index-dir --sync` retires only records it can prove it
+  wrote. Measured red first: shrinking a managed file by one section deleted 3 records where
+  1 was obsolete (a manual concept and a JSONL import that only pointed at the path), and a
+  scope-a run over a glob that also matched scope-b's deleted file retired 2 instead of 1.
+  `index_dir.rs` was 444 lines, so the ownership rules moved to `index_dir_ownership.rs` and
+  the sync cases to `index_dir_sync_tests.rs`.
+- **#1160 -> `4daa30a` (#1152)** — one read-only cascade planner (`plan_expired_purge`) with
+  a work queue and a visited set replaces two grow-until-stable scans, and both purges count
+  only successful deletions: the old in-memory path reported 3 removals for the 2 concepts it
+  could delete when an edge dangled.
+- **#1161 -> `0a67f0b` (#1148/#1149/#1150)** — one sequence over the four functions in
+  `src/framework_persistence.rs`: loads validate rows and assemble a candidate before
+  publishing (a rejected lazy load no longer leaves an empty namespace behind), `persist`,
+  `load_replace` and `load_merge` take the mutation coordinator, and capped reloads are
+  deterministic (`ORDER BY created_at, id`, `(created_at, id)` eviction, resident-only edges,
+  a `retention_fingerprint` in the index envelope, version 2). Four of six new cases were red
+  on `main`.
+
+Gate work the PRs needed, all measured: `commitlint` (`ttl` is not in `scope-enum`), the
+1.100-only `collapsible_if` the pinned 1.88 toolchain cannot see, a stale `llms-full.txt`
+after a new test file, and two mutation-gate rounds (12/15 and 17/38) — the lanes are recorded
+in `plans/PR_ROAST_2026_12_15.md` and distilled into `progress/LEARNINGS.md`.
+
+Outstanding: #1070 (owner revokes the legacy crates.io token) and #1162 (the
+`shellcheck-contrib/shellcheck-precommit` pin in `.pre-commit-config.yaml` points at a
+repository that now returns 404, so the pre-commit framework cannot build any hook
+environment on a fresh clone).

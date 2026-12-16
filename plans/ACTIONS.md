@@ -16,6 +16,15 @@
 > reconciliation snapshot the file. Do not re-add completed entries.
 
 ```yaml
+# Last session note 2026-12-15: the queue stays empty and the six remaining issues from
+# the 2026-12-14 roast are resolved. #1151 landed earlier as #1157; the other five were
+# implemented in the 2026-12-15 session as three PRs, none of them queued here because each
+# completed inside the session that started it: #1158 -> #1159 (a7c0118), #1152 -> #1160
+# (4daa30a), and #1148/#1149/#1150 -> #1161 (0a67f0b). The sequencing the 2026-12-14 roast
+# asked for was honoured: #1148, #1149 and #1150 shipped together because they edit the same
+# four functions in src/framework_persistence.rs. #1070 is still owner-only (revoke the
+# legacy crates.io token) and has no code change to make. Landing evidence:
+# plans/PR_ROAST_2026_12_15.md.
 # Last session note 2026-12-14: the queue stays empty. Eight issues were roasted
 # (plans/PR_ROAST_2026_12_14.md); two became PRs — #1147 -> #1153 and #1141 -> #1154 —
 # and neither is queued because both completed inside the session that started them.

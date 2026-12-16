@@ -1772,3 +1772,34 @@ while all eight shards were green: a shard never enforces the threshold, the agg
   origin/main) --cargo-arg=--lib --list` with the script's excludes shows the denominator in
   seconds; drop `--list` for the verdict. The CI log only prints the union totals, and the
   shard artifacts that name each MISSED mutant sit on a host the session may not reach.
+
+- **An arithmetic mutant is a test-design signal, not a test gap.** Two rounds of the mutation
+  gate (#1160 at 12/15, #1161 at 17/38) came down to counters that existed only to choose a log
+  line: `dropped_edges += 1` … `if dropped_edges > 0` and `if removed > 0 { invalidate }`. No
+  test can observe "the warning was suppressed" or "a clear of an already-empty cache was
+  skipped", so each comparison and each `+=` was an unkillable mutant. Fix the shape: warn per
+  skipped item with the ids that identify it, and clear unconditionally when a clear is cheap.
+  Before writing a counter, ask which assertion could distinguish its values.
+- **The lint job's toolchain is newer than the pinned one.** `rust-toolchain.toml` pins 1.88,
+  but the CI `lint` job lints with 1.100, so `collapsible_if` on a nested `if`/`if let` passed
+  locally and reddened the job. Install the CI toolchain and lint with it before pushing:
+  `rustup toolchain install 1.100.0 --component clippy` then
+  `cargo +1.100.0 clippy --workspace --all-targets --all-features --exclude csm-duckdb -- -D
+  warnings`. `cargo fmt` agrees across the two, clippy does not.
+- **A PR title is linted from the event payload, not from the PR.** `gh pr edit --title` does
+  not re-run `ci.yml`, so a retitle leaves the old red `Validate PR title (squash subject)`
+  check in place until the branch moves; push a commit (the mandatory pre-merge rebase does
+  this anyway) or expect the red to outlive the fix. Editing the title also means the *commit*
+  subject and the PR title must both satisfy `scope-enum` — they are linted separately.
+- **A test-only commit still invalidates `llms-full.txt`.** Adding `framework_snapshot_tests.rs`
+  changed the generated tree listing and reddened `lint` even though no public item moved; run
+  `scripts/gen-llms-txt.sh` (`scripts/check-llms-sync.sh` to verify) in the same commit that
+  adds a source file, tests included.
+- **The all-features clippy needs `ort-sys`'s prebuilt ONNX Runtime, and rustls cannot fetch
+  it through the sandbox proxy.** `cargo clippy --all-targets --all-features` panics in
+  `ort-sys` with `invalid peer certificate: UnknownIssuer`. The crate caches its download under
+  `~/.cache/ort.pyke.io/dfbin/<target>/<sha256>/onnxruntime`; fetching the tarball with the
+  system `curl` (which trusts the proxy CA) and extracting it there — hash verified against
+  `dist.txt` — makes the hook's own command pass, so no hook had to be skipped. `openssl-sys`
+  needs the same treatment: `OPENSSL_INCLUDE_DIR=/usr/include/node OPENSSL_LIB_DIR=<dir with
+  libssl.so/libcrypto.so symlinks> OPENSSL_NO_PKG_CONFIG=1`.
