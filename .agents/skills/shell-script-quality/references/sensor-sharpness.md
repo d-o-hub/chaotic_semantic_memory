@@ -177,3 +177,12 @@ is empty, because an empty expectation passes every artifact. Measured: fixture
 `scripts/test-validate-skills.sh`, 37 cases, 23 red against the pre-fix script; each
 mutation (skip the missing check, compare link text, restore the unquoted loop) reds its
 own cases.
+
+**Closed 2026-12-17 (#1169).** The same week this section was written, the catalog sensor
+turned out to have its own blind spot: its caller scan filtered on file suffix, and a git hook
+is suffixless, so `.githooks/pre-commit` — which *is* the gate for `validate-skills.sh` — was
+invisible and the script read `operator-only`. Suffixless files are scanned now, unrelated
+suffixes still are not, and the generated header states that the column means "names", not
+"executes". Widening the sensor immediately failed a second gate (`coverage-report.sh`'s
+`SCRIPT_WIRING.md` row went stale), which is the useful shape: a sensor's own widening should
+be caught by another sensor, not by a reviewer.
