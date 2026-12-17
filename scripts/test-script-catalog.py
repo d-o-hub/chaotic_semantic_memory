@@ -126,6 +126,30 @@ class ScriptCatalogTests(unittest.TestCase):
             catalog = render(root)
             self.assertIn("operator-only (no caller/fixture detected)", catalog)
 
+    def test_tool_generated_cache_is_not_a_caller(self) -> None:
+        """PR #1172: the scan walks the tree, not git, so a local cache leaked in.
+
+        `pytest` writes `scripts/.pytest_cache/v/cache/nodeids` — suffixless, and
+        gitignored by the `*` .gitignore pytest writes itself — so widening the scan
+        to suffixless files recorded it as a caller in a committed catalog and the
+        `lint` job failed, because CI regenerates the file without that cache.
+        """
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            scripts = root / "scripts"
+            cache = scripts / ".pytest_cache" / "v" / "cache"
+            pycache = scripts / "__pycache__"
+            cache.mkdir(parents=True)
+            pycache.mkdir()
+            (scripts / "gate.sh").write_text("#!/usr/bin/env bash\n# Gate.\n", encoding="utf-8")
+            (cache / "nodeids").write_text("scripts/gate.sh\n", encoding="utf-8")
+            (pycache / "stale").write_text("scripts/gate.sh\n", encoding="utf-8")
+
+            catalog = render(root)
+            self.assertIn("operator-only (no caller/fixture detected)", catalog)
+            self.assertNotIn(".pytest_cache", catalog)
+            self.assertNotIn("__pycache__", catalog)
+
     def test_hook_only_caller_makes_a_wiring_row_stale(self) -> None:
         """The row that said "operator-only" must be removed once the hook is seen."""
         with tempfile.TemporaryDirectory() as temp:

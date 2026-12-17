@@ -78,6 +78,17 @@ def callers(root: pathlib.Path, script: pathlib.Path) -> list[str]:
         for candidate in directory.rglob("*"):
             if not candidate.is_file() or candidate == script:
                 continue
+            # The scan walks the working tree, not git, so tool-generated junk is
+            # visible to it even when it is gitignored — and widening the scan to
+            # suffixless files made that matter: `pytest` leaves
+            # `scripts/.pytest_cache/v/cache/nodeids` (suffixless, ignored by the
+            # `*` .gitignore pytest writes itself), which was recorded as a caller of
+            # the catalog fixture's own row in a committed catalog and redded the
+            # `lint` job, because CI regenerates the file without that cache (measured
+            # on PR #1172). A repo enumeration must not depend on what a local tool
+            # left behind, so cache and venv directories are skipped by name.
+            if any(part.startswith(".") or part == "__pycache__" for part in candidate.relative_to(directory).parts):
+                continue
             if candidate.suffix and candidate.suffix not in allowed_suffixes:
                 continue
             if candidate.name.startswith("test-"):
