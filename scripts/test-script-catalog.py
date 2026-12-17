@@ -75,6 +75,76 @@ class ScriptCatalogTests(unittest.TestCase):
                 self.assertEqual(columns[8], "called + fixture")
 
 
+    def test_suffixless_hook_counts_as_caller(self) -> None:
+        """issue #1169: `.githooks/pre-commit` has no suffix and was invisible here.
+
+        Measured consequence: `scripts/validate-skills.sh` was catalogued
+        `operator-only (no caller/fixture detected)` while the hook ran it and
+        blocked every commit on a non-zero exit.
+        """
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            scripts = root / "scripts"
+            hooks = root / ".githooks"
+            scripts.mkdir()
+            hooks.mkdir()
+            (scripts / "gate.sh").write_text("#!/usr/bin/env bash\n# Gate.\n", encoding="utf-8")
+            (hooks / "pre-commit").write_text(
+                "#!/usr/bin/env bash\nscripts/gate.sh || exit 1\n", encoding="utf-8"
+            )
+
+            catalog = render(root)
+            self.assertIn("`.githooks/pre-commit`", catalog)
+            self.assertIn("called; no fixture", catalog)
+            self.assertNotIn("operator-only (no caller/fixture detected)", catalog)
+
+    def test_suffixless_hook_naming_nothing_changes_nothing(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            scripts = root / "scripts"
+            hooks = root / ".githooks"
+            scripts.mkdir()
+            hooks.mkdir()
+            (scripts / "gate.sh").write_text("#!/usr/bin/env bash\n# Gate.\n", encoding="utf-8")
+            (hooks / "pre-push").write_text(
+                "#!/usr/bin/env bash\necho nothing to do\n", encoding="utf-8"
+            )
+
+            catalog = render(root)
+            self.assertIn("operator-only (no caller/fixture detected)", catalog)
+
+    def test_unscanned_suffix_does_not_become_a_caller(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            scripts = root / "scripts"
+            hooks = root / ".githooks"
+            scripts.mkdir()
+            hooks.mkdir()
+            (scripts / "gate.sh").write_text("#!/usr/bin/env bash\n# Gate.\n", encoding="utf-8")
+            (hooks / "notes.md").write_text("scripts/gate.sh is mentioned here\n", encoding="utf-8")
+
+            catalog = render(root)
+            self.assertIn("operator-only (no caller/fixture detected)", catalog)
+
+    def test_hook_only_caller_makes_a_wiring_row_stale(self) -> None:
+        """The row that said "operator-only" must be removed once the hook is seen."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            scripts = root / "scripts"
+            hooks = root / ".githooks"
+            scripts.mkdir()
+            hooks.mkdir()
+            (scripts / "gate.sh").write_text("#!/usr/bin/env bash\n# Gate.\n", encoding="utf-8")
+            (hooks / "pre-commit").write_text("#!/usr/bin/env bash\nscripts/gate.sh\n", encoding="utf-8")
+            (scripts / "SCRIPT_WIRING.md").write_text(
+                "# Wiring\n\n| Script | Wired by |\n|---|---|\n"
+                "| `scripts/gate.sh` | documented operator command - quick-reference |\n",
+                encoding="utf-8",
+            )
+
+            violations = wiring_violations(root)
+            self.assertTrue(any("stale assertion" in item and "gate.sh" in item for item in violations))
+
     def test_wiring_check_fails_unasserted_orphan(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = pathlib.Path(temp)
