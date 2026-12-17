@@ -3489,9 +3489,15 @@ environment on a fresh clone).
   `check-script-catalog.sh` failed until this diff removed it. `scripts/validate-skills.sh` now
   lists `.githooks/pre-commit` beside `scripts/validate.sh`; six more rows gained the hook with
   no status change.
-- **Evidence**: 4 new cases in `scripts/test-script-catalog.py` (11 pass). The two that assert
+- **Evidence**: 5 new cases in `scripts/test-script-catalog.py` (12 pass). The two that assert
   the hook is seen — the caller column and the resulting stale wiring row — fail against the
-  pre-fix detector; the other two guard against over-broadening.
+  pre-fix detector; the others guard against over-broadening (a suffixless file that names
+  nothing, a `.md` in `.githooks`, and a tool-generated cache).
+- **CI caught a second-order defect before merge**: the scan walks the working tree, not git,
+  and `pytest` leaves `scripts/.pytest_cache/v/cache/nodeids` — suffixless, and ignored only by
+  the `.gitignore` pytest writes inside its own cache. That cache was recorded as a caller in the
+  committed catalog, so `lint` failed on a clean runner while every local gate was green. Dot
+  path components and `__pycache__` are skipped now, with a case that fails if the skip goes.
 - **Recorded, not fixed**: ShellCheck is opt-in here (`run-shellcheck-optional.sh` prints
   `SKIPPED — NOT A PASS` and exits 0), and it reports a pre-existing `SC2086` at
   `scripts/generate-agents.sh:43`. A quoting fix belongs in its own diff: that script generates
