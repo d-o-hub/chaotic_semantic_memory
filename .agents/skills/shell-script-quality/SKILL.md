@@ -192,6 +192,14 @@ nothing (`references/sensor-sharpness.md` carries the measurements and the code 
   dependency, unreadable file, empty inventory, parser disagreement). Never collapse 2 into
   1 or 0; callers must treat 2 as not-a-verdict. In Python `SystemExit("msg")` exits **1**,
   so a refusal needs `SystemExit(2)` explicitly.
+- **Enumerate the expectation, not the artifact (issue #1167, 2026-12-17).** A
+  validator that walks what is installed cannot see what is missing: with two
+  canonical skills, `scripts/validate-skills.sh` exited 0 on an empty adapter, on a
+  partial one, and on `a -> <canonical b>` without `--verbose` — while blocking
+  commits from `.githooks/pre-commit`. Iterate the expected names, then reject
+  extras; compare resolved destinations (`cd -P && pwd -P`), never link text; exit 2
+  when the expectation set is empty. Measured: 37-case fixture, 23 red on the old
+  script.
 - **Neuter the subject, not the fixture.** After writing a gate, break it one direction at a
   time (mutate the checker's own source) and require the fixture to go red. A case that
   stays green under a mutation is asserting nothing — that is how #949's gate learned an

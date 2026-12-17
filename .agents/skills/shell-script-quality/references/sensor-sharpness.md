@@ -156,3 +156,24 @@ CWD, the system temp dir) rather than a shape that only satisfies the scanner; (
 content-derived second input — `[workspace] members` — needs its own pre-join guard
 (`isabs` / `..` parts), because the sink is reached before the containment check on results.
 Fixture: 81 cases, including an out-of-boundary `--check` and `--sync` refused with exit 2.
+
+## 9. Compare the expected set, not the installed artifact
+
+`scripts/validate-skills.sh` enumerated `.claude/skills/*` and validated each entry, so
+absence was invisible: with two canonical skills, an empty adapter exited 0
+(`⚠ No skills found`), a partial adapter passed, and `a -> .agents/skills/b` exited 0 with
+`✓ All symlinks valid`. The only wrong-target comparison sat under `--verbose`, printed a
+warning and never reached the exit code — while `.githooks/pre-commit:107` ran the script
+and blocked the commit on a non-zero exit. The same loop, `for entry in $(find ...)`, split
+a checkout at `/tmp/checkout with space` into three `not a symlink` findings, so a *correct*
+relative link failed with rc 1. Both directions, one script.
+
+Rules that generalize: (1) the validator's input set is the expectation (the canonical
+side) — iterate it, then check the artifact has no extras; (2) compare resolved
+destinations (`cd -P … && pwd -P`, portable where `realpath` is absent), not link text, so
+absolute, relative and `..` links are equivalent while a swap is a finding; (3) iterate
+`while IFS= read -r -d ''`, never an unquoted `$(find)`; (4) exit 2 when the expectation set
+is empty, because an empty expectation passes every artifact. Measured: fixture
+`scripts/test-validate-skills.sh`, 37 cases, 23 red against the pre-fix script; each
+mutation (skip the missing check, compare link text, restore the unquoted loop) reds its
+own cases.
