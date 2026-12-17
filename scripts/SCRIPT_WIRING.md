@@ -18,6 +18,5 @@ a tracked document, an agent skill, or a fixture that invokes the script.
 | `scripts/setup-hooks.sh` | invoked by the `scripts/test-hook-bootstrap.sh` fixture (run by `scripts/validate.sh`) |
 | `scripts/skills-suggest.sh` | documented operator command — `agents-docs/quick-reference.md` |
 | `scripts/validate-low-memory.sh` | documented — `CONTRIBUTING.md`, `agents-docs/quick-reference.md`, `.agents/skills/testing-validation/SKILL.md` |
-| `scripts/validate-skills.sh` | documented operator command — `agents-docs/quick-reference.md` |
 | `scripts/verify-memory-roundtrip.sh` | documented — `.agents/skills/turso-memory-verification/SKILL.md` |
 | `scripts/wasm-evidence.sh` | ADR-0095 Tier-3 evidence command for the npm artifact; the tracked evidence it produced (`plans/evidence/wasm_2026_09_21/README.md`) records it |

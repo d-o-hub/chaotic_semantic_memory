@@ -446,6 +446,31 @@ else
   exit 1
 fi
 
+# Installed skill mapping (issue #1167). `.githooks/pre-commit` runs
+# validate-skills.sh as a gate, and the script used to enumerate only what was
+# installed: an empty `.claude/skills`, a partial adapter, or a link pointing at
+# the wrong canonical skill all exited 0, while the same script's unquoted
+# `for entry in $(find ...)` reported a correct relative link in a checkout path
+# containing a space as three bogus "not a symlink" entries (measured
+# 2026-12-17). It now compares both directions by resolved destination, and the
+# fixture replays it inside synthetic checkouts because `.claude/skills` is
+# gitignored and therefore absent from CI. The live adapter is checked only when
+# it exists — the hook's own guard — so a checkout that never installed the
+# adapter is not accused of missing every skill.
+if [[ -x "${SCRIPT_DIR}/test-validate-skills.sh" ]]; then
+  echo "==> Installed skill mapping fixture (missing/misdirected/broken/spaced)"
+  "${SCRIPT_DIR}/test-validate-skills.sh"
+  if [[ -d "${SCRIPT_DIR}/../.claude/skills" ]]; then
+    echo "==> Installed skill mapping (live .claude/skills)"
+    "${SCRIPT_DIR}/validate-skills.sh"
+  else
+    echo "   (skipped live mapping: .claude/skills is not installed in this checkout)"
+  fi
+else
+  echo "Error: scripts/test-validate-skills.sh missing or not executable"
+  exit 1
+fi
+
 # Skill catalog drift gate (#828): .agents/skills/CATALOG.md is generated from
 # the tree, so a stale or hand-edited copy is a hard failure — the committed file
 # claimed "32 skills." against 33 on disk and omitted `pr-roast-triage`, the skill
