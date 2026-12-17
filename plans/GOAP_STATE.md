@@ -280,6 +280,11 @@ world_state:
   mutation_profile_compiles_feature_gated_mcp: true  # fast profile passes the mcp feature
   sse_transport_has_exit_path: true               # #821: serve_with_shutdown + graceful shutdown
   servers_exit_on_sigterm: true                   # #824: SIGINT and SIGTERM share operator_shutdown()
+  skill_mapping_validator_fail_closed: true    # #1167 (2026-12-17): the installed Claude adapter is
+                                     #   compared with the canonical set in both directions, by resolved
+                                     #   destination, so a missing, partial, misdirected or unexpected
+                                     #   entry fails; an empty expectation set exits 2 instead of passing
+                                     #   every adapter. `.githooks/pre-commit` is the caller.
   skill_validation_fail_closed: true              # validator + fixture in validate.sh + CI + pre-commit
   llms_dependency_versions_current: true          # llms.txt regenerated + drift-gated
   retrieval_string_clones_removed: true           # #781: borrowed expansion ids/labels (2209 -> 151 allocs)
@@ -375,7 +380,25 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: fix_precommit_shellcheck_pin_1162   # 2026-12-16: the pre-commit framework
+  action_last_completed: validate_claude_skill_mapping_1167  # 2026-12-17: #1167 -> `fix(agents)`
+                               #   (never `fix(skills)`: `skills` is not in `scope-enum`, the fault that
+                               #   forced #1156 to be re-created). `scripts/validate-skills.sh` enumerated
+                               #   only installed entries, so with two canonical skills an empty adapter
+                               #   exited 0, a partial one passed, and `a -> <canonical b>` exited 0 with
+                               #   "All symlinks valid" (the wrong-target comparison was a `--verbose`
+                               #   warning that never reached the exit code) - while
+                               #   `.githooks/pre-commit:107` runs that script and blocks the commit. The
+                               #   same unquoted `for entry in $(find ...)` split `/tmp/checkout with
+                               #   space` into three bogus "not a symlink" findings, failing a *correct*
+                               #   relative link. It now iterates the expected names (`.agents/skills/*`
+                               #   carrying a SKILL.md, setup-skills' own eligibility), rejects entries
+                               #   with no canonical skill, compares resolved destinations
+                               #   (`cd -P && pwd -P`, since absolute and relative links are equivalent),
+                               #   and exits 2 when the expectation set is empty. Fixture
+                               #   `scripts/test-validate-skills.sh`, 37 cases, 23 red against the pre-fix
+                               #   script, wired into validate.sh; the stale SCRIPT_WIRING row was what the
+                               #   referenced-by gate caught.
+                               #   Prior: fix_precommit_shellcheck_pin_1162   # 2026-12-16: the pre-commit framework
                                #   could not build ANY hook environment on a clean clone because
                                #   `.pre-commit-config.yaml` pinned `shellcheck-contrib/`
                                #   `shellcheck-precommit` v0.10.0 and that repository is a 404.

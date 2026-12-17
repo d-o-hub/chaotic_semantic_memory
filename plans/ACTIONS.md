@@ -16,6 +16,15 @@
 > reconciliation snapshot the file. Do not re-add completed entries.
 
 ```yaml
+# Last session note 2026-12-17: the queue stays empty. #1167 was roasted and implemented in the
+# session that started it (`validate_claude_skill_mapping_1167` in GOAP_STATE.md; verdict table
+# plans/PR_ROAST_2026_12_17.md), so nothing was queued between start and completion — never leave
+# an `in_progress` entry behind a `Fixes #<id>` line, which is what redded `lint` on #1114's head.
+# Still open and not yet roasted in depth: #1166 (dependabot-auto-merge counts a failed
+# `gh pr checks` as zero failures and merges without `--match-head-commit`) and #1165 (benchmark
+# comparison mode, P2). #1070 stays owner-only (revoke the legacy crates.io token).
+# `main`'s red at session start was infra, not code: `Build CLI (macos-arm64)` cancelled with
+# `steps: []` on three attempts, and it is not a required context.
 # Last session note 2026-12-16: the queue stays empty. #1162 — the pre-commit shellcheck hook
 # pinned a 404 upstream and blocked every commit on a clean clone — is implemented in the
 # session that started it (plans/PR_ROAST_2026_12_16.md), so it is not queued. #1070 remains

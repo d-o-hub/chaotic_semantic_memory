@@ -3417,3 +3417,33 @@ environment on a fresh clone).
   initialise; the hook reports `Passed` with the opt-in off and on; with a `shellcheck` stub on
   `PATH` it forwards `--severity=error scripts/validate.sh scripts/run-shellcheck-optional.sh`;
   `--files README.md` is `(no files to check)Skipped`, so `types: [shell]` still filters.
+
+## 2026-12-17 — main's red diagnosed as infra, #1167 roasted and implemented
+
+- **CI truth at session start**: `ci-truth tip=1b4caeba state=red run=49824670468`. The only
+  non-success job is `Build CLI (macos-arm64)` — `cancelled`, `steps: []`, `runner: null` on
+  three attempts (actions/runner#4833 acquisition flake). It is not a required context:
+  ruleset 12897801 requires `Build CLI (linux-x64)`, `Codacy Static Code Analysis`,
+  `commitlint`, `lint`, `test`, `mutation-test`, all green on that head.
+  `ci-auto-retry.yml` (run 50015982131) correctly refused a second retry — "already retried
+  once; a second flake stays red for a human" — so attempt 4 was requested manually.
+- **#1167 implemented** (`fix(agents)`, never `fix(skills)`: `skills` is absent from
+  `commitlint.config.cjs` `scope-enum`, the fault that forced #1156 to be re-created).
+  `scripts/validate-skills.sh` now compares both directions: expected names come from
+  `.agents/skills/*/SKILL.md` (setup-skills' eligibility), each installed entry must be a
+  symlink resolving to *its own* canonical directory, and an entry with no canonical skill
+  is a finding. Measured on `1b4caeba`: empty adapter rc 0, partial adapter rc 0,
+  `a -> <canonical b>` rc 0 with "All symlinks valid" (one warning under `--verbose`), and a
+  correct relative link in `/tmp/checkout with space` rc 1 with three bogus "not a symlink"
+  findings. After the change: rc 1 / rc 1 / rc 1 / rc 0 respectively; the live checkout
+  reports 33 expected, 33 valid, and a deleted or misdirected link fails.
+  - Fixture `scripts/test-validate-skills.sh` (37 cases) wired into `scripts/validate.sh`
+    next to the skill-format gate; **23 of its cases fail against the pre-fix script**, and
+    each one-rule mutation (skip the missing check, compare link text, restore the unquoted
+    loop) reds its own cases.
+  - `scripts/SCRIPT_WIRING.md` lost its now-stale `validate-skills.sh` row and
+    `scripts/SCRIPT_CATALOG.md` was regenerated — the referenced-by gate caught the stale
+    row, as designed.
+- **Recorded, not filed**: `gen_script_catalog.py` cannot see `.githooks/pre-commit` as a
+  caller (suffix filter), which is how a pre-commit gate stayed catalogued as
+  `operator-only`. See `progress/LEARNINGS.md` and `plans/PR_ROAST_2026_12_17.md` §4.
