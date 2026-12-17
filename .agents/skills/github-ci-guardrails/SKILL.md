@@ -92,6 +92,23 @@ rebuilding as `main` + the intended files is safer than trusting the merge.
   #871's medians fell `1.80 → 1.42 → 1.33 ms` *across all three runs regardless of code* — drift,
   not the diff — while criterion's paired p moved from 0.58 (A→B) to <0.01 the other way (B→A′).
 
+## A merge gate that swallows its evidence is not a gate (2026-12-17, #1166)
+
+`dependabot-auto-merge.yml` counted failures with
+`gh pr checks … --jq '…' 2>/dev/null || echo 0`, so a checks call that failed with no stdout
+became "zero failed checks" — and the step merged. It also counted only `fail`/`cancel`
+(a `pending` bucket merged) and merged without `--match-head-commit`, so a bot push between
+the inspection and the merge landed a commit no check had seen. Replay against a stubbed `gh`
+with `mergeStateStatus: CLEAN`: **merged**, exit 0.
+
+Rules that generalize: a lookup whose output is the evidence must be *read*, not coerced —
+`gh pr checks` exits non-zero for failing **and** pending checks and prints nothing when the
+call itself fails, so the exit code is evidence in neither direction; branch on stdout
+presence, retry bounded, then refuse. Ask what `null` does: a missing `headRefOid` interpolates
+to the literal `null`, so validate the SHA shape (`^[0-9a-f]{7,40}$`), never `-z`. Pin the
+merge to the head you inspected (`--match-head-commit`) and treat a refused merge as a failed
+step. Detail: `references/gh-ci-truth.md` § "Answer three questions…".
+
 ## What actually gates a merge (ruleset, not the check list)
 
 Green checks + `MERGEABLE` can still read `mergeStateStatus: BLOCKED`: the branch ruleset gates too, and
