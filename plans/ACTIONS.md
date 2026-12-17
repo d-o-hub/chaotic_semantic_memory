@@ -16,6 +16,14 @@
 > reconciliation snapshot the file. Do not re-add completed entries.
 
 ```yaml
+# Last session note 2026-12-17 (third): the queue stays empty. #1169 — the script-catalog caller
+# scan skipped suffixless files, so `.githooks/pre-commit` was invisible and `validate-skills.sh`
+# read as `operator-only` while it blocked commits — is implemented in the session that started
+# it (`see_extensionless_hook_callers_1169`; verdict in plans/PR_ROAST_2026_12_17.md §6).
+# Still open: #1171 (text vector is lexical; document it and add a confidence floor),
+# #1165 (benchmark comparison mode, P2), #1070 (owner-only: revoke the legacy crates.io token).
+# Recorded, not filed: a pre-existing `SC2086` at scripts/generate-agents.sh:43, visible only
+# because ShellCheck is opt-in here (`run-shellcheck-optional.sh` prints SKIPPED, rc 0).
 # Last session note 2026-12-17 (second): the queue stays empty. #1166 — the Dependabot
 # auto-merge step turned a failed `gh pr checks` into "zero failed checks" and merged, counted
 # no `pending` bucket, and merged without binding the head it inspected — is implemented in the

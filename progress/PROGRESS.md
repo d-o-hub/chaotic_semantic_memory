@@ -3472,3 +3472,27 @@ environment on a fresh clone).
   drop the bounded retry) each red their own cases.
 - `validate-workflows.sh --check` reports the same 25 warnings / 8 advisories before and after;
   `check-actionlint.sh`, `shellcheck` and the skill-format gate are clean.
+
+## 2026-12-17 (third) — #1169: the script catalog could not see the hook that runs a script
+
+- **The gap**: `gen_script_catalog.py` skipped any scanned file whose suffix was not in
+  `SCRIPT_SUFFIXES | {.yml,.yaml}`. `.githooks/pre-commit` has no suffix, so it was invisible,
+  and `scripts/validate-skills.sh` — a pre-commit gate — was catalogued
+  `operator-only (no caller/fixture detected)`. The column is what a human reads to judge
+  whether a script is safe to touch.
+- **The change**: suffixless files are scanned; a file with any other suffix still is not; and
+  the generated header now says the column means "names this script" (substring match), not
+  "executes it" — `scripts/validate.sh` is a listed caller of `setup-skills.sh` for a message it
+  prints, and the catalog should not imply otherwise.
+- **Consequence the gate caught by itself**: regenerating flipped `scripts/coverage-report.sh`
+  to `called; no fixture`, which made its `SCRIPT_WIRING.md` row stale, and
+  `check-script-catalog.sh` failed until this diff removed it. `scripts/validate-skills.sh` now
+  lists `.githooks/pre-commit` beside `scripts/validate.sh`; six more rows gained the hook with
+  no status change.
+- **Evidence**: 4 new cases in `scripts/test-script-catalog.py` (11 pass). The two that assert
+  the hook is seen — the caller column and the resulting stale wiring row — fail against the
+  pre-fix detector; the other two guard against over-broadening.
+- **Recorded, not fixed**: ShellCheck is opt-in here (`run-shellcheck-optional.sh` prints
+  `SKIPPED — NOT A PASS` and exits 0), and it reports a pre-existing `SC2086` at
+  `scripts/generate-agents.sh:43`. A quoting fix belongs in its own diff: that script generates
+  the `.opencode/agents` mirror, which has a drift gate.

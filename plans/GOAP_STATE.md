@@ -280,6 +280,10 @@ world_state:
   mutation_profile_compiles_feature_gated_mcp: true  # fast profile passes the mcp feature
   sse_transport_has_exit_path: true               # #821: serve_with_shutdown + graceful shutdown
   servers_exit_on_sigterm: true                   # #824: SIGINT and SIGTERM share operator_shutdown()
+  script_catalog_sees_suffixless_hook_callers: true  # #1169 (2026-12-17): a git hook has no
+                                     #   suffix, so the caller scan includes suffixless files and still
+                                     #   skips unrelated suffixes; the header states that a caller
+                                     #   *names* a script rather than executing it.
   dependabot_merge_gate_needs_evidence_and_a_head_pin: true  # #1166 (2026-12-17): a merge
                                      #   happens only on evidence that was read (an empty checks
                                      #   payload defers), on no pending bucket, and with
@@ -384,7 +388,22 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: require_merge_evidence_and_head_pin_1166  # 2026-12-17 (second): #1166 ->
+  action_last_completed: see_extensionless_hook_callers_1169  # 2026-12-17 (third): #1169 ->
+                               #   `gen_script_catalog.py`'s caller scan skipped any file whose suffix was
+                               #   not in `SCRIPT_SUFFIXES | {.yml,.yaml}`, and `.githooks/pre-commit` has
+                               #   no suffix - so a pre-commit GATE was catalogued `operator-only (no
+                               #   caller/fixture detected)`. That column is what a human reads to decide
+                               #   whether a script is safe to change, and it said nobody ran
+                               #   `scripts/validate-skills.sh` while the hook ran it and blocked commits.
+                               #   Suffixless files are scanned now, unrelated suffixes still are not, and
+                               #   the generated header says the column means NAMES not executes (a
+                               #   substring match: `scripts/validate.sh` is listed as a caller of
+                               #   `setup-skills.sh` for a hint it prints). Regenerating moved 8 rows;
+                               #   `coverage-report.sh` flipped to `called`, so its SCRIPT_WIRING row went
+                               #   stale and the referenced-by gate failed until this diff removed it.
+                               #   Four new cases in `scripts/test-script-catalog.py` (11 total), two of
+                               #   them red against the pre-fix detector.
+                               #   Prior: require_merge_evidence_and_head_pin_1166  # 2026-12-17 (second): #1166 ->
                                #   `.github/workflows/dependabot-auto-merge.yml` counted failures with
                                #   `gh pr checks ... 2>/dev/null || echo 0`, so a failed lookup read as
                                #   "zero failed checks": replaying the extracted step body against a
