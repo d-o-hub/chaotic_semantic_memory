@@ -54,6 +54,9 @@ jobs:
           # 45 minutes: the slowest required context (mutation-test) is ~40 min
           # from a cold cache, so the wait has to outlast one full run.
           MAX_WAIT_SECONDS: '2700'
+          # A failed `gh pr checks` is missing evidence, never "zero failures"
+          # (#1166). Retry a transient API failure this many times, then refuse.
+          MAX_LOOKUP_RETRIES: '3'
         run: |
           set -euo pipefail
 
@@ -70,11 +73,16 @@ jobs:
 
           deadline=$(( $(date +%s) + MAX_WAIT_SECONDS ))
           updated=0
+          lookup_retries=0
+          lookup_retry_limit="${MAX_LOOKUP_RETRIES:-3}"
 
           while [ "$(date +%s)" -lt "$deadline" ]; do
-            state=$(gh pr view "$pr" --json mergeStateStatus,mergeable,state --jq '"\(.state) \(.mergeStateStatus) \(.mergeable)"')
-            read -r pr_state merge_state mergeable <<<"$state"
-            echo "$(date -u +%H:%M:%SZ) #$pr state=$pr_state mergeStateStatus=$merge_state mergeable=$mergeable"
+            # Read the merge state WITH the head it was observed on. Without it the
+            # step inspected one commit and merged whatever was there later, so a
+            # bot push in between landed a commit no check had seen (#1166).
+            state=$(gh pr view "$pr" --json mergeStateStatus,mergeable,state,headRefOid --jq '"\(.state) \(.mergeStateStatus) \(.mergeable) \(.headRefOid)"')
+            read -r pr_state merge_state mergeable head_sha <<<"$state"
+            echo "$(date -u +%H:%M:%SZ) #$pr state=$pr_state mergeStateStatus=$merge_state mergeable=$mergeable head=${head_sha:0:8}"
 
             if [ "$pr_state" != "OPEN" ]; then
               echo "::error title=Dependabot auto-merge::#$pr is $pr_state, not OPEN"
@@ -84,14 +92,59 @@ jobs:
             # CLEAN is GitHub's own verdict: required checks are green *and* the
             # branch is up to date with the base. It is the only merge condition.
             if [ "$merge_state" = "CLEAN" ]; then
-              failed=$(gh pr checks "$pr" --json bucket --jq '[.[]|select(.bucket=="fail" or .bucket=="cancel")]|length' 2>/dev/null || echo 0)
-              if [ "$failed" != "0" ]; then
-                echo "::error title=Dependabot auto-merge::#$pr has $failed failed/cancelled check(s); leaving it for a human"
-                gh pr checks "$pr" --json name,bucket --jq '.[]|select(.bucket=="fail" or .bucket=="cancel")|"  FAIL \(.name)"'
+              # The checks lookup is EVIDENCE, not decoration. `gh pr checks` exits
+              # non-zero when a check fails or is pending, and prints nothing at all
+              # when the API call itself fails — so the shipped
+              # `… 2>/dev/null || echo 0` read a failed lookup as "zero failed
+              # checks" and merged (measured 2026-12-17: a checks call returning
+              # empty stdout still reached `gh pr merge`). Empty output is a missing
+              # verdict: retry it a bounded number of times, then refuse.
+              checks_status=0
+              checks_json=$(gh pr checks "$pr" --json bucket,name) || checks_status=$?
+              if [ -z "$checks_json" ]; then
+                if [ "$lookup_retries" -lt "$lookup_retry_limit" ]; then
+                  lookup_retries=$((lookup_retries + 1))
+                  echo "::warning title=Dependabot auto-merge::checks for #$pr could not be read (exit $checks_status); retry $lookup_retries/$lookup_retry_limit"
+                  sleep 10
+                  continue
+                fi
+                echo "::error title=Dependabot auto-merge::cannot read the checks for #$pr (exit $checks_status) after $lookup_retry_limit retries; refusing to merge on missing evidence"
                 exit 1
               fi
-              echo "all checks green and branch is current; merging #$pr"
-              gh pr merge "$pr" --squash --delete-branch
+              lookup_retries=0
+
+              if ! failed=$(printf '%s' "$checks_json" | jq -r '[.[]|select(.bucket=="fail" or .bucket=="cancel")]|length'); then
+                echo "::error title=Dependabot auto-merge::checks for #$pr are not parseable; refusing to merge on missing evidence"
+                exit 1
+              fi
+              if [ "$failed" != "0" ]; then
+                echo "::error title=Dependabot auto-merge::#$pr has $failed failed/cancelled check(s); leaving it for a human"
+                printf '%s' "$checks_json" | jq -r '.[]|select(.bucket=="fail" or .bucket=="cancel")|"  FAIL \(.name)"' || true
+                exit 1
+              fi
+              # A pending bucket is not green. CLEAN only speaks for the *required*
+              # contexts, so a non-required check still running used to merge (#1166).
+              if ! pending=$(printf '%s' "$checks_json" | jq -r '[.[]|select(.bucket=="pending")]|length'); then
+                echo "::error title=Dependabot auto-merge::cannot count the pending checks for #$pr; refusing to merge on missing evidence"
+                exit 1
+              fi
+              if [ "$pending" != "0" ]; then
+                echo "#$pr still has $pending pending check(s); a partial verdict is not a merge"
+                sleep 60
+                continue
+              fi
+              # A missing field interpolates to the literal `null`, so emptiness is
+              # not the test — the value has to look like a commit SHA before it can
+              # pin a merge.
+              if ! [[ "$head_sha" =~ ^[0-9a-f]{7,40}$ ]]; then
+                echo "::error title=Dependabot auto-merge::cannot name the inspected head for #$pr (got '$head_sha'); refusing to merge blind"
+                exit 1
+              fi
+              echo "all checks green and branch is current; merging #$pr at ${head_sha:0:8}"
+              # --match-head-commit pins the head those checks belong to: if the bot
+              # pushed after the read above, GitHub refuses the merge and the next run
+              # waits for a verdict that actually covers the new commit (#1166).
+              gh pr merge "$pr" --squash --delete-branch --match-head-commit "${head_sha}"
               exit 0
             fi
 
@@ -102,7 +155,10 @@ jobs:
                 ;;
               UNSTABLE)
                 echo "::error title=Dependabot auto-merge::#$pr has a non-required check failing; leaving it for a human"
-                gh pr checks "$pr" --json name,bucket --jq '.[]|select(.bucket=="fail" or .bucket=="cancel")|"  FAIL \(.name)"'
+                # `|| true`: `gh pr checks` exits non-zero when a check fails, and the
+                # step runs under `set -e`, so without this the listing below could end
+                # the step before printing the check that caused the refusal.
+                gh pr checks "$pr" --json name,bucket --jq '.[]|select(.bucket=="fail" or .bucket=="cancel")|"  FAIL \(.name)"' || true
                 exit 1
                 ;;
               BEHIND|BLOCKED)

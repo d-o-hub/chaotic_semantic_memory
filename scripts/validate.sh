@@ -618,6 +618,21 @@ else
   exit 1
 fi
 
+# Dependabot auto-merge replay (issue #1166). The merge decision is inline workflow
+# shell that only runs on a 15-minute schedule, so `.github/workflows/*.yml` is
+# outside both the Rust test surface and the mutation profile. The shipped step
+# turned a failed `gh pr checks` into "zero failed checks", merged on a `pending`
+# bucket, and merged without binding the head it inspected; the fixture extracts the
+# live body and replays it against a stubbed `gh`, and its own control re-introduces
+# the shipped shape to prove the cases are sharp.
+if [[ -x "${SCRIPT_DIR}/test-dependabot-automerge-step.sh" ]]; then
+  echo "==> Dependabot auto-merge replay (evidence, pending checks, head pin)"
+  "${SCRIPT_DIR}/test-dependabot-automerge-step.sh"
+else
+  echo "Error: scripts/test-dependabot-automerge-step.sh missing or not executable"
+  exit 1
+fi
+
 # Nix devShell host-helper audit (issue #949). The leak is a *shape*, not a runner:
 # scripts/run-with-libs.sh exports LD_LIBRARY_PATH=<nix-store libs> and everything its
 # command spawns inherits it, including the host `git` that cargo-deny uses for the
