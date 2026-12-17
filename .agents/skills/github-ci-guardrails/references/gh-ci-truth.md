@@ -264,3 +264,35 @@ redirect) when only one job has completed.
 4. `gh pr merge <n> --squash --delete-branch` (never `--auto`).
 5. Verify the landing: `git ls-remote origin 'refs/heads/<branch>'` → 0 refs;
    `git log --oneline -1 origin/main` → the squash subject.
+
+## Answer three questions before trusting any merge gate (2026-12-17, #1166)
+
+1. **What does a failed lookup produce?** If the evidence comes from a command whose failure
+   is coerced (`2>/dev/null || echo 0`, `|| true` onto an empty variable, a default of zero),
+   the gate merges on nothing. Measured on `dependabot-auto-merge.yml`: with the checks call
+   failing (no stdout, exit 1) and `mergeStateStatus: CLEAN`, the shipped step printed
+   "all checks green and branch is current" and ran `gh pr merge 42 --squash --delete-branch`.
+2. **Which buckets are counted, and which are merely ignored?** It counted `fail`/`cancel`
+   only, so one `pending` bucket also merged. Note the precise window: `CLEAN` already covers
+   every *required* context, so `pending` only bites for non-required checks — still a merge
+   on a partial verdict.
+3. **Is the merge bound to the commit that was inspected?** `gh pr merge` without
+   `--match-head-commit` merges whatever is at the head when it runs; a bot rebase between the
+   two calls lands an uninspected commit. With the pin, GitHub refuses and the step fails.
+
+Two traps found while fixing it:
+
+- **`gh pr checks` exit codes are not evidence.** It exits non-zero when any check fails *or*
+  is pending, and prints nothing when the API call fails. A bare `|| true` would therefore
+  discard a real failure alongside the API error. Branch on **stdout presence** (empty =
+  missing verdict → bounded retry → refuse), then parse buckets with `jq`.
+- **A missing JSON field becomes the literal string `null`** through
+  `--jq '"… \(.headRefOid)"'`, so `[ -z "$sha" ]` passes and merges with
+  `--match-head-commit null`. Validate the shape: `[[ "$sha" =~ ^[0-9a-f]{7,40}$ ]]`.
+
+Test surface: `.github/workflows/*.yml` is outside both the Rust targets and the `--lib`
+mutation profile, so the only honest gate is a replay of the extracted body —
+`scripts/test-dependabot-automerge-step.sh` extracts it with PyYAML, stubs `gh` (applying the
+body's own `--jq` expressions so the step's jq is what runs), stubs `sleep`/`date`, and keeps a
+control case that transforms the body back to the shipped shape and requires the defect to
+reappear. 22 cases; 10 fail against the pre-fix body.

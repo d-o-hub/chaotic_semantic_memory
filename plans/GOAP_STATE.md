@@ -280,6 +280,10 @@ world_state:
   mutation_profile_compiles_feature_gated_mcp: true  # fast profile passes the mcp feature
   sse_transport_has_exit_path: true               # #821: serve_with_shutdown + graceful shutdown
   servers_exit_on_sigterm: true                   # #824: SIGINT and SIGTERM share operator_shutdown()
+  dependabot_merge_gate_needs_evidence_and_a_head_pin: true  # #1166 (2026-12-17): a merge
+                                     #   happens only on evidence that was read (an empty checks
+                                     #   payload defers), on no pending bucket, and with
+                                     #   `--match-head-commit` naming the head the verdict covers.
   skill_mapping_validator_fail_closed: true    # #1167 (2026-12-17): the installed Claude adapter is
                                      #   compared with the canonical set in both directions, by resolved
                                      #   destination, so a missing, partial, misdirected or unexpected
@@ -380,7 +384,25 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: validate_claude_skill_mapping_1167  # 2026-12-17: #1167 -> `fix(agents)`
+  action_last_completed: require_merge_evidence_and_head_pin_1166  # 2026-12-17 (second): #1166 ->
+                               #   `.github/workflows/dependabot-auto-merge.yml` counted failures with
+                               #   `gh pr checks ... 2>/dev/null || echo 0`, so a failed lookup read as
+                               #   "zero failed checks": replaying the extracted step body against a
+                               #   stubbed gh with mergeStateStatus CLEAN, a checks call that failed
+                               #   with empty stdout still reached `gh pr merge 42 --squash
+                               #   --delete-branch` and exited 0. One `pending` bucket merged too
+                               #   (only fail/cancel were counted), and the merge carried no
+                               #   `--match-head-commit`, so a bot push between the inspection and
+                               #   the merge landed a commit no check had seen. The step now reads
+                               #   the state WITH headRefOid, treats an empty checks payload as a
+                               #   missing verdict (bounded retry, then refuse), refuses a pending
+                               #   bucket, validates the head against `^[0-9a-f]{7,40}$` (a missing
+                               #   field interpolates to the literal `null`, which `-z` accepts) and
+                               #   pins `--match-head-commit`. Fixture
+                               #   `scripts/test-dependabot-automerge-step.sh`, 22 cases, 10 red
+                               #   against the shipped body, with a control that reverts the body to
+                               #   the shipped shape and demands the defect back.
+                               #   Prior: validate_claude_skill_mapping_1167  # 2026-12-17: #1167 -> `fix(agents)`
                                #   (never `fix(skills)`: `skills` is not in `scope-enum`, the fault that
                                #   forced #1156 to be re-created). `scripts/validate-skills.sh` enumerated
                                #   only installed entries, so with two canonical skills an empty adapter

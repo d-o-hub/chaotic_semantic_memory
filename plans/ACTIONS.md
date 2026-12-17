@@ -16,6 +16,13 @@
 > reconciliation snapshot the file. Do not re-add completed entries.
 
 ```yaml
+# Last session note 2026-12-17 (second): the queue stays empty. #1166 — the Dependabot
+# auto-merge step turned a failed `gh pr checks` into "zero failed checks" and merged, counted
+# no `pending` bucket, and merged without binding the head it inspected — is implemented in the
+# session that started it (`require_merge_evidence_and_head_pin_1166`; verdict in
+# plans/PR_ROAST_2026_12_17.md §5). Nothing was queued between start and completion.
+# Still open: #1169 (catalog caller detector, filed this session), #1165 (benchmark comparison
+# mode, P2), #1070 (owner-only: revoke the legacy crates.io token).
 # Last session note 2026-12-17: the queue stays empty. #1167 was roasted and implemented in the
 # session that started it (`validate_claude_skill_mapping_1167` in GOAP_STATE.md; verdict table
 # plans/PR_ROAST_2026_12_17.md), so nothing was queued between start and completion — never leave

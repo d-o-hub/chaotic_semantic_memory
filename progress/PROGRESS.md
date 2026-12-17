@@ -3447,3 +3447,28 @@ environment on a fresh clone).
 - **Recorded, not filed**: `gen_script_catalog.py` cannot see `.githooks/pre-commit` as a
   caller (suffix filter), which is how a pre-commit gate stayed catalogued as
   `operator-only`. See `progress/LEARNINGS.md` and `plans/PR_ROAST_2026_12_17.md` §4.
+
+## 2026-12-17 (second) — #1166 roasted and fixed: the Dependabot merge gate merged on missing evidence
+
+- **Roast, measured by replaying the extracted step body** against a stubbed `gh`: with
+  `mergeStateStatus: CLEAN` and the checks call failing (empty stdout, exit 1), the shipped
+  step printed "all checks green and branch is current" and ran
+  `gh pr merge 42 --squash --delete-branch`, exit 0. A single `pending` bucket also merged (only
+  `fail`/`cancel` were counted). No `--match-head-commit`, so the head inspected was never the
+  head merged.
+- **Found while roasting, not in the issue**: a missing `headRefOid` interpolates through `--jq`
+  to the literal string `null`, so the obvious `[ -z "$head_sha" ]` guard merges with
+  `--match-head-commit null`. The guard validates the SHA shape instead.
+- **The fix**: state is read with `headRefOid`; an empty checks payload is a missing verdict
+  (3 bounded retries, then refuse); a `pending` bucket waits rather than merges; the head is
+  validated as a SHA and pinned with `--match-head-commit`; the two diagnostic listings gained
+  `|| true` so `set -e` cannot end the step before printing the check that caused the refusal.
+- **Fixture** `scripts/test-dependabot-automerge-step.sh` (22 cases, wired into `validate.sh`
+  after the workflow YAML gate): it extracts the body with PyYAML — a fixture that tests a copy
+  proves the copy — stubs `gh` while applying the body's own `--jq` expressions, stubs
+  `sleep`/`date`, and keeps a control that reverts the CLEAN block to the shipped shape and
+  requires the defect back. 10 of 22 fail against the shipped body; five one-rule mutations
+  (restore the swallow, drop the pin, drop the pending guard, weaken the head guard to `-z`,
+  drop the bounded retry) each red their own cases.
+- `validate-workflows.sh --check` reports the same 25 warnings / 8 advisories before and after;
+  `check-actionlint.sh`, `shellcheck` and the skill-format gate are clean.
