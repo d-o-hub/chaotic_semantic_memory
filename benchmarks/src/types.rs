@@ -186,6 +186,72 @@ pub struct DatasetManifest {
     pub session_count: usize,
 }
 
+/// The canonical snake_case name of a task type, as `results.jsonl` serialises it.
+///
+/// The comparator keys its reports on this string rather than deriving `Ord`/`Hash` on
+/// `TaskType`: the serialised name is already the public spelling in every artifact, so a
+/// map keyed on it cannot drift from what a reader sees (ADR-0108).
+pub fn task_type_name(task_type: &TaskType) -> String {
+    serde_json::to_value(task_type)
+        .ok()
+        .and_then(|value| value.as_str().map(ToString::to_string))
+        .unwrap_or_else(|| format!("{task_type:?}"))
+}
+
+/// Machine-readable context for one benchmark run (ADR-0108).
+///
+/// Deliberately carries **no timestamp**: this file must be a pure function of the inputs,
+/// the configuration and the source revision, so a frozen-input re-run produces a
+/// byte-identical copy and a comparison of "the same run twice" is a zero delta.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RunMetadata {
+    /// Schema version of this file; bump when a field's meaning changes.
+    pub schema: u32,
+    /// What the run ingested.
+    pub dataset: DatasetFacts,
+    /// What it was scored against.
+    pub gold_labels: GoldFacts,
+    /// How retrieval was configured.
+    pub config: RunConfigFacts,
+    /// `scorer::VERSION` at the time of the run: two different graders are not comparable.
+    pub scorer_version: u32,
+    /// Memory-system identity, e.g. `in-memory` for the benchmark adapter.
+    pub adapter: String,
+    /// Source revision when one could be resolved (env `GITHUB_SHA`, else `git rev-parse HEAD`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_revision: Option<String>,
+}
+
+/// Dataset facts: identity plus a digest of the exact bytes that were ingested.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DatasetFacts {
+    pub dir: String,
+    pub version: String,
+    pub seed: u64,
+    pub session_count: usize,
+    /// FNV-1a of `sessions.jsonl`, i.e. of what `MemoryAdapter` actually ingested.
+    pub sessions_digest: String,
+}
+
+/// Gold-label facts: identity plus a digest of the labels, not of the file (see `digest`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GoldFacts {
+    pub digest: String,
+    pub cases: usize,
+    pub abstain_cases: usize,
+    /// Case count per task type, keyed by `task_type_name`, so the mix is visible.
+    pub task_mix: std::collections::BTreeMap<String, usize>,
+}
+
+/// The retrieval/reader configuration a run was executed with.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RunConfigFacts {
+    pub mode: String,
+    pub top_k: usize,
+    pub abstain_threshold: f32,
+    pub reader_mode_enabled: bool,
+}
+
 /// High-level benchmark metadata recorded alongside reports.
 #[derive(Debug, Clone, Serialize)]
 pub struct BenchmarkMetadata {

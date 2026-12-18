@@ -2,6 +2,14 @@
 // Scoring ratios intentionally cast integer counts to f32 (recall/rank math).
 
 use crate::types::{CaseResult, QueryCase};
+
+/// Version of the scoring semantics in this module (ADR-0108).
+///
+/// Bump this whenever a metric definition changes: `run.json` records it, and the comparator
+/// refuses to diff two runs whose graders differ. That refusal is the point — the alternative
+/// is silently comparing `recall@k` computed two different ways.
+pub const VERSION: u32 = 1;
+
 use std::collections::HashSet;
 
 /// Hit rate@k: true if any gold evidence ID appears in the top-k retrieved items.

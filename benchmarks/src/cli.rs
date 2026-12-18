@@ -52,6 +52,29 @@ pub struct Cli {
 /// Available subcommands.
 #[derive(Subcommand, Debug)]
 pub enum Commands {
+    /// Compare two run directories offline (ADR-0108).
+    ///
+    /// Reads each run's `results.jsonl` (and `run.json`/`summary.json` when present) and
+    /// writes `compare.json` + `compare.md`. Refuses to emit quality deltas when the runs
+    /// are not comparable, and never applies a threshold the caller did not declare.
+    Compare {
+        /// Baseline run directory — the one you are comparing against.
+        #[arg(long)]
+        baseline: PathBuf,
+
+        /// Candidate run directory.
+        #[arg(long)]
+        candidate: PathBuf,
+
+        /// Where to write `compare.json`/`compare.md` (default: the candidate directory).
+        #[arg(long)]
+        out_dir: Option<PathBuf>,
+
+        /// Declare a maximum acceptable recall@5 drop. Omit and deltas stay descriptive.
+        #[arg(long)]
+        fail_on_recall_at_5_drop: Option<f32>,
+    },
+
     /// Generate a deterministic seeded dataset.
     Generate {
         /// Output directory for generated dataset files.
