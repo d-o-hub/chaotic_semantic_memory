@@ -388,7 +388,27 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: see_extensionless_hook_callers_1169  # 2026-12-17 (third): #1169 ->
+  action_last_completed: compare_benchmark_runs_offline_1165  # 2026-12-17 (fourth): #1165 ->
+                               #   `benchmarks/` could run a dataset and print metrics, but could not answer
+                               #   "did this change make retrieval better?" - and the obvious diff of two
+                               #   `results.jsonl` files compares two different experiments: the file keeps
+                               #   rankings and scores but NO gold labels, and the run config (top_k, mode,
+                               #   abstain threshold) lived only in `report.md` prose. Every run now writes
+                               #   `run.json` (dataset + gold-label digests, task mix, top_k, mode, abstain
+                               #   threshold, scorer version, adapter, revision) and `compare` GATES BEFORE IT
+                               #   DIFFS: a comparable field that differs yields INCONCLUSIVE with each reason
+                               #   named and no quality deltas. Metrics are diffed as recorded, never
+                               #   rescored - recomputing them would need the gold labels the run never kept.
+                               #   Exit 0 comparable / 1 inconclusive or a caller-declared bar / 2
+                               #   unreadable; a refusal is never 0. Evidence: 53 unit tests; two frozen runs
+                               #   -> byte-identical `run.json`, exit 0; `--top-k 3` -> exit 1 naming the field;
+                               #   threshold 0.9 -> abstention bucket `Answered then abstained: 5` with
+                               #   retrieval quality unchanged; ranking-only tampering -> zero metric delta
+                               #   beside `3 case(s) gained ids, 3 lost` (documented, not hidden); clippy
+                               #   `--all-targets -D warnings` and fmt clean; compare.rs/compare_diff.rs split
+                               #   398/281 lines with their tests 293/268. ADR-0108. Verdict in
+                               #   plans/PR_ROAST_2026_12_17.md section 7.
+                               #   Prior: see_extensionless_hook_callers_1169  # 2026-12-17 (third): #1169 ->
                                #   `gen_script_catalog.py`'s caller scan skipped any file whose suffix was
                                #   not in `SCRIPT_SUFFIXES | {.yml,.yaml}`, and `.githooks/pre-commit` has
                                #   no suffix - so a pre-commit GATE was catalogued `operator-only (no

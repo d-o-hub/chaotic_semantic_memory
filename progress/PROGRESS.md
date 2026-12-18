@@ -3502,3 +3502,28 @@ environment on a fresh clone).
   `SKIPPED — NOT A PASS` and exits 0), and it reports a pre-existing `SC2086` at
   `scripts/generate-agents.sh:43`. A quoting fix belongs in its own diff: that script generates
   the `.opencode/agents` mirror, which has a drift gate.
+
+## 2026-12-17 (fourth) — #1165 offline benchmark comparator
+
+- **Shipped**: `compare` subcommand (`benchmarks/src/compare.rs` + `compare_diff.rs`) over two run
+  output directories, gated on `run.json`, which every run now writes. Verdicts `Comparable` /
+  `Inconclusive` / `Incomparable`; exit `0` / `1` / `2`; a refusal is never `0`.
+- **Why the gate exists**: `results.jsonl` keeps rankings and scores but **no gold labels**, and
+  the run configuration lived only in `report.md` prose. Diffing two of those files compares two
+  different experiments. A mismatch in dataset digest, gold-label digest, `top_k`, mode, abstain
+  threshold or scorer version now yields `INCONCLUSIVE` with every reason named and no quality
+  deltas. Recorded as ADR-0108 (registry row + parity script green: registry 106, disk 105).
+- **Never rescores**: recomputing metrics would need the gold labels the run did not keep, so the
+  numbers compared are the numbers recorded. Retrieval quality covers non-abstain cases only,
+  matching `metrics::aggregate`, so a correct abstention is never scored as a retrieval miss.
+- **Measured on `benchmarks/datasets/test-small` (62 cases)**: two frozen runs → `run.json`
+  **byte-identical**, dataset files untouched; identical pair → `Comparable` exit `0`; `--top-k 3`
+  vs `10` → `Inconclusive`, reason `retrieval top_k differs: baseline=10 candidate=3`, exit `1`;
+  `--abstain-threshold 0.9` → abstention bucket `Answered then abstained: 5` with retrieval quality
+  unchanged; ranking-only tampering → zero metric delta **and** `3 case(s) gained ids, 3 lost`
+  (documented in `benchmarks/README.md` as the intended reading).
+- **Gates**: 53 unit tests green, `clippy --all-targets -D warnings` clean, `cargo fmt --check`
+  clean. `compare.rs` was 662 lines and its tests 546 before the split; now 398 + 281 and 293 + 268,
+  with `CaseKey::of` and the diff helpers `pub(crate)` so nothing outside the binary builds a delta.
+- **Recorded, not fixed**: `benchmarks/src/memory_adapter.rs` is 631 lines and pre-existing — the
+  LOC gate scans `src` and `crates` only, so the 500-line invariant has never applied to it.
