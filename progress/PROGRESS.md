@@ -3557,3 +3557,34 @@ environment on a fresh clone).
   because that case measures the raw ranking. Fixture: 11 cases, 0 failures, 4 of them new.
 - **Gates**: 291 lib tests, `clippy --all-targets -D warnings` clean on both crates, fmt clean,
   `cli_parity` 3 pass, `validation_errors` 18 pass, ADR parity registry 107 / disk 106.
+
+## 2026-12-17 (sixth) — one CLI dispatcher for two `csm` binaries
+
+- **The defect**: `src/bin/csm.rs` (247 lines) and `crates/csm-cli/src/main.rs` (250) were copies
+  of the same program — same 30 `Commands::*` arms, same database-path ladder, same tracing and
+  exit-code mapping, diffing only by a file-level `allow` and one closure's formatting. A new
+  subcommand had to be wired twice and no gate compared them.
+- **The symptoms, measured**: `cargo build --bin csm` matches both packages and printed two
+  `output filename collision` warnings (one for `.dwp`), leaving `target/debug/csm` as whichever
+  finished last; the qualified `-p chaotic_semantic_memory --bin csm` printed zero. `validate.sh`
+  and the skill fixture's error message both used the unqualified form.
+- **fixed**: the dispatcher lives in `src/cli/entry.rs` (249 lines, inside the existing
+  `cfg(not(wasm32), feature = "cli")` gate) as `entry::main()`; the bins are 5- and 12-line shims.
+  497 lines of glue become 266 in one place, and `csm-cli`'s file-level `allow(unwrap_used, …)`
+  disappears with the copy. Neither target removed — different distribution channels.
+- **Sensor, not a note**: `validate.sh` greps `scripts/` and `.github/workflows/` for an
+  unqualified `--bin csm` and fails with the offending lines; verified empty on the clean tree and
+  red on an injected `cargo build --quiet --bin csm`. Comment lines are excluded by pattern
+  because the explanatory prose names the flag.
+- **Verification at the seam**: the page fixture runs 14 documented commands through the binary
+  (11 cases, 0 failures); `cli_parity` 3 pass; `inject`/`query`/`get`/`stats`/`probe`/
+  `completions`/`export` and the error path's exit code `3` exercised directly; fmt and clippy
+  `-D warnings` clean on both crates. ADR-0110 registered (parity 108/107).
+- **Self-inflicted, recorded**: `touch src/main.rs` while probing the collision *created* an empty
+  `src/main.rs`, which cargo auto-discovers as an implicit bin target, and the next build failed
+  with `E0601: main function not found`. Removed; `touch` on a missing path is a write.
+
+## 2026-12-18 — #1175 CLI dispatcher
+
+Added library tests for verbosity, error formatting, path precedence and MCP host defaults.
+Kept both binary shims and the existing mutation threshold.

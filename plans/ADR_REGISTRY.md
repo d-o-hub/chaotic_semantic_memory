@@ -114,6 +114,7 @@
 | 0107 | crates.io Publishing Lives in `release.yml`, Where the Trusted-Publisher Configs Point | Accepted | [adr/0107-crates-io-publish-inside-release-yml.md](adr/0107-crates-io-publish-inside-release-yml.md) |
 | 0108 | Benchmark Run Comparability (offline `compare`, `run.json`) | Accepted | [adr/0108-benchmark-run-comparability.md](adr/0108-benchmark-run-comparability.md) |
 | 0109 | The Text Vector Measures Wording (`--confidence-floor`, advisory notice) | Accepted | [adr/0109-text-vector-measures-wording.md](adr/0109-text-vector-measures-wording.md) |
+| 0110 | One CLI Dispatcher, Two Thin Binary Shims (`src/cli/entry.rs`) | Accepted | [adr/0110-single-cli-dispatcher.md](adr/0110-single-cli-dispatcher.md) |
 
 ## Status Definitions
 

@@ -68,20 +68,6 @@ Created by: [cargo-llms-txt](https://github.com/masinc/cargo-llms-txt)
 
 ## Table of Contents
 
-### src/bin/csm.rs
-
-- pub use native::chaotic_semantic_memory::cli::commands::watch::EventFilter
-- pub use native::chaotic_semantic_memory::cli::{CliArgs, CliError, Commands, CompletionsArgs, ExitCode, OutputFormat, ensure_git_local_dir, resolve_git_local_path, run_associate, run_associations, run_completions, run_delete, run_diff, run_disassociate, run_export, run_get, run_history, run_import, run_index_dir, run_index_jsonl, run_inject, run_metrics, run_path, run_probe, run_probe_filtered, run_probe_graph, run_query, run_rollback, run_stats, run_traverse, run_update, run_watch}
-- pub use native::clap::Parser
-- pub use native::colored::Colorize
-- pub use native::tracing::Level
-- pub use native::tracing_subscriber::FmtSubscriber
-- pub fn native::init_tracing
-- pub fn native::format_error
-- pub fn native::handle_completions
-- pub fn native::resolve_database_path
-- pub fn native::run_async
-
 ### src/bridge_persistence.rs
 
 - pub fn absence_from_abstention
@@ -313,6 +299,19 @@ Created by: [cargo-llms-txt](https://github.com/masinc/cargo-llms-txt)
 - impl EventFilter
 - pub fn run_watch
 
+### src/cli/entry.rs
+
+- pub use native::crate::cli::commands::watch::EventFilter
+- pub use native::crate::cli::{CliArgs, CliError, Commands, ExitCode, OutputFormat, ensure_git_local_dir, resolve_git_local_path, run_associate, run_associations, run_completions, run_delete, run_diff, run_disassociate, run_export, run_get, run_history, run_import, run_index_dir, run_index_jsonl, run_inject, run_metrics, run_path, run_probe, run_probe_filtered, run_probe_graph, run_query, run_rollback, run_stats, run_traverse, run_update, run_watch}
+- pub use native::colored::Colorize
+- pub use native::tracing::Level
+- pub fn native::tracing_level
+- pub fn native::format_error
+- pub fn native::resolve_database_path
+- pub fn native::allowed_hosts
+- pub fn native::run_async
+- pub fn main
+
 ### src/cli/error.rs
 
 - pub enum CliError
@@ -339,6 +338,7 @@ Created by: [cargo-llms-txt](https://github.com/masinc/cargo-llms-txt)
 - pub mod args
 - pub mod args_commands
 - pub mod commands
+- pub mod entry
 - pub mod error
 - pub mod git_local
 - pub mod mcp

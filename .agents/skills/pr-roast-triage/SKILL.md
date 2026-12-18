@@ -201,6 +201,8 @@ A predecessor closed **without** a valid measurement passes on the *demand*, not
   own branch first, because reachability is not sharpness: the fast profile is `--lib`
   only (`scripts/mutation_test.sh:142`), so `tests/**` cannot kill a mutant however
   precisely it pins the observable. #836 scored 0.0000% discovering this about itself.
+  When moving bin code into a library, check the newly reachable decisions with
+  library tests. In #1175 all eight shards ran and the union missed all 14 viable mutants.
   Detail + measured counts: `references/subprocess-and-claim-rubric.md`.
 - **Green CI can be green about another package (2026-10-09, #866).** Root `--all-features` gates
   select only `workspace_default_members` (here the root package); build member features with `-p`.
