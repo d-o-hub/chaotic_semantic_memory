@@ -388,7 +388,30 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: compare_benchmark_runs_offline_1165  # 2026-12-17 (fourth): #1165 ->
+  action_last_completed: document_lexical_text_vector_1171  # 2026-12-17 (fifth): #1171 ->
+                               #   the text vector is a position-sensitive bag of hashed tokens, and the
+                               #   docs sold it as "recall by meaning". The issue was right at every line
+                               #   (encoder.rs:88-96 defaults, permute(pos*stride), no n-gram overlay, the
+                               #   encoder doc's "Similarity-preserving", the skill page's "Recall by
+                               #   meaning") and WRONG about the fix: it proposed a ~0.1 floor that
+                               #   "separates every real hit from every noise hit", but re-measured on
+                               #   6edfec6b the correct 0.0963 and the unrelated 0.0816 sit in the same
+                               #   band, and a correct paraphrase (0.0541) sits BELOW an unrelated
+                               #   same-domain hit (0.0566). The bands interleave across 0.054..0.109,
+                               #   so a filtering floor manufactures false negatives. Shipped instead:
+                               #   `--confidence-floor` (default 0.15, in the empty band 0.1084 -> 0.1354)
+                               #   prints one `low confidence` line on stderr for --semantic-only and
+                               #   removes nothing; hybrid is never judged (a fusion score is not a
+                               #   similarity: an unrelated concept measured 0.8000 on a metadata hit).
+                               #   Docs rewritten with the measured table (skill page, csm query --help,
+                               #   book/src/cli.md, AGENTS.md step 15), encoder doc comment corrected,
+                               #   ADR-0109. Fixture gains 4 cases (verbatim not flagged, paraphrase
+                               #   flagged, floor 0 silences, no page may claim recall by meaning) and
+                               #   had to stop merging stderr into the JSON it parses - the new notice
+                               #   turned a correct score into a JSONDecodeError on the first run.
+                               #   Lib tests: 291 pass, inc. 7 for query_confidence and 4 validation.
+                               #   Verdict: plans/PR_ROAST_2026_12_17.md section 8.
+                               #   Prior: compare_benchmark_runs_offline_1165  # 2026-12-17 (fourth): #1165 ->
                                #   `benchmarks/` could run a dataset and print metrics, but could not answer
                                #   "did this change make retrieval better?" - and the obvious diff of two
                                #   `results.jsonl` files compares two different experiments: the file keeps
