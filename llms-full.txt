@@ -302,15 +302,13 @@ Created by: [cargo-llms-txt](https://github.com/masinc/cargo-llms-txt)
 ### src/cli/entry.rs
 
 - pub use native::crate::cli::commands::watch::EventFilter
-- pub use native::crate::cli::{CliArgs, CliError, Commands, CompletionsArgs, ExitCode, OutputFormat, ensure_git_local_dir, resolve_git_local_path, run_associate, run_associations, run_completions, run_delete, run_diff, run_disassociate, run_export, run_get, run_history, run_import, run_index_dir, run_index_jsonl, run_inject, run_metrics, run_path, run_probe, run_probe_filtered, run_probe_graph, run_query, run_rollback, run_stats, run_traverse, run_update, run_watch}
-- pub use native::clap::Parser
+- pub use native::crate::cli::{CliArgs, CliError, Commands, ExitCode, OutputFormat, ensure_git_local_dir, resolve_git_local_path, run_associate, run_associations, run_completions, run_delete, run_diff, run_disassociate, run_export, run_get, run_history, run_import, run_index_dir, run_index_jsonl, run_inject, run_metrics, run_path, run_probe, run_probe_filtered, run_probe_graph, run_query, run_rollback, run_stats, run_traverse, run_update, run_watch}
 - pub use native::colored::Colorize
 - pub use native::tracing::Level
-- pub use native::tracing_subscriber::FmtSubscriber
-- pub fn native::init_tracing
+- pub fn native::tracing_level
 - pub fn native::format_error
-- pub fn native::handle_completions
 - pub fn native::resolve_database_path
+- pub fn native::allowed_hosts
 - pub fn native::run_async
 - pub fn main
 
@@ -2512,10 +2510,10 @@ default) leaves the reaper off, exactly as before the flag existed.
 
 ## src/cli/entry.rs
 
-### clap::Parser
+### allowed_hosts
 
 ```rust
-pub use clap::Parser;
+pub fn allowed_hosts(hosts: &[String]) -> Option<Vec<String>>
 ```
 
 ### colored::Colorize
@@ -2530,28 +2528,16 @@ pub use colored::Colorize;
 pub use crate::cli::commands::watch::EventFilter;
 ```
 
-### crate::cli::{CliArgs, CliError, Commands, CompletionsArgs, ExitCode, OutputFormat, ensure_git_local_dir, resolve_git_local_path, run_associate, run_associations, run_completions, run_delete, run_diff, run_disassociate, run_export, run_get, run_history, run_import, run_index_dir, run_index_jsonl, run_inject, run_metrics, run_path, run_probe, run_probe_filtered, run_probe_graph, run_query, run_rollback, run_stats, run_traverse, run_update, run_watch}
+### crate::cli::{CliArgs, CliError, Commands, ExitCode, OutputFormat, ensure_git_local_dir, resolve_git_local_path, run_associate, run_associations, run_completions, run_delete, run_diff, run_disassociate, run_export, run_get, run_history, run_import, run_index_dir, run_index_jsonl, run_inject, run_metrics, run_path, run_probe, run_probe_filtered, run_probe_graph, run_query, run_rollback, run_stats, run_traverse, run_update, run_watch}
 
 ```rust
-pub use crate::cli::{CliArgs, CliError, Commands, CompletionsArgs, ExitCode, OutputFormat, ensure_git_local_dir, resolve_git_local_path, run_associate, run_associations, run_completions, run_delete, run_diff, run_disassociate, run_export, run_get, run_history, run_import, run_index_dir, run_index_jsonl, run_inject, run_metrics, run_path, run_probe, run_probe_filtered, run_probe_graph, run_query, run_rollback, run_stats, run_traverse, run_update, run_watch};
+pub use crate::cli::{CliArgs, CliError, Commands, ExitCode, OutputFormat, ensure_git_local_dir, resolve_git_local_path, run_associate, run_associations, run_completions, run_delete, run_diff, run_disassociate, run_export, run_get, run_history, run_import, run_index_dir, run_index_jsonl, run_inject, run_metrics, run_path, run_probe, run_probe_filtered, run_probe_graph, run_query, run_rollback, run_stats, run_traverse, run_update, run_watch};
 ```
 
 ### format_error
 
 ```rust
 pub fn format_error(err: &CliError, format: OutputFormat) -> String
-```
-
-### handle_completions
-
-```rust
-pub fn handle_completions(args: &CompletionsArgs) -> Result<(), CliError>
-```
-
-### init_tracing
-
-```rust
-pub fn init_tracing(verbose: u8, _otlp_endpoint: Option<String>, _prometheus_bind: Option<String>) -> Option<Box<dyn Trait>>
 ```
 
 ### main
@@ -2591,10 +2577,10 @@ pub fn run_async(args: CliArgs) -> Result<((), OutputFormat), CliError>
 pub use tracing::Level;
 ```
 
-### tracing_subscriber::FmtSubscriber
+### tracing_level
 
 ```rust
-pub use tracing_subscriber::FmtSubscriber;
+pub fn tracing_level(verbose: u8) -> Level
 ```
 
 ## src/cli/error.rs
