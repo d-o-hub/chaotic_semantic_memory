@@ -12,46 +12,26 @@
 mod native {
     pub use crate::cli::commands::watch::EventFilter;
     pub use crate::cli::{
-        CliArgs, CliError, Commands, CompletionsArgs, ExitCode, OutputFormat, ensure_git_local_dir,
+        CliArgs, CliError, Commands, ExitCode, OutputFormat, ensure_git_local_dir,
         resolve_git_local_path, run_associate, run_associations, run_completions, run_delete,
         run_diff, run_disassociate, run_export, run_get, run_history, run_import, run_index_dir,
         run_index_jsonl, run_inject, run_metrics, run_path, run_probe, run_probe_filtered,
         run_probe_graph, run_query, run_rollback, run_stats, run_traverse, run_update, run_watch,
     };
-    pub use clap::Parser;
     pub use colored::Colorize;
     pub use tracing::Level;
-    pub use tracing_subscriber::FmtSubscriber;
 
-    /// Environment variable to disable colored output.
-    const ENV_NO_COLOR: &str = "NO_COLOR";
     /// Environment variable for target platform.
     const ENV_TARGET: &str = "TARGET";
 
-    pub fn init_tracing(
-        verbose: u8,
-        _otlp_endpoint: Option<String>,
-        _prometheus_bind: Option<String>,
-    ) -> Option<Box<dyn std::any::Any>> {
-        if std::env::var(ENV_NO_COLOR).is_ok() {
-            colored::control::set_override(false);
-        }
-        let level = match verbose {
+    pub fn tracing_level(verbose: u8) -> Level {
+        match verbose {
             0 => Level::ERROR,
             1 => Level::WARN,
             2 => Level::INFO,
             3 => Level::DEBUG,
             _ => Level::TRACE,
-        };
-        let _ = tracing::subscriber::set_global_default(
-            FmtSubscriber::builder()
-                .with_max_level(level)
-                .with_target(false)
-                .with_writer(std::io::stderr)
-                .finish(),
-        );
-
-        None
+        }
     }
 
     pub fn format_error(err: &CliError, format: OutputFormat) -> String {
@@ -61,10 +41,6 @@ mod native {
             }
             _ => format!("{}: {}", "error".red().bold(), err),
         }
-    }
-
-    pub fn handle_completions(args: &CompletionsArgs) -> Result<(), CliError> {
-        run_completions(args.clone())
     }
 
     /// Resolve database path from CLI arguments.
@@ -122,6 +98,11 @@ mod native {
         Ok(None)
     }
 
+    #[cfg(feature = "mcp")]
+    pub fn allowed_hosts(hosts: &[String]) -> Option<Vec<String>> {
+        (!hosts.is_empty()).then(|| hosts.to_vec())
+    }
+
     #[tokio::main]
     pub async fn run_async(args: CliArgs) -> Result<((), OutputFormat), CliError> {
         let fmt = args.output_format;
@@ -134,7 +115,7 @@ mod native {
         )?;
 
         let result = match &args.command {
-            Commands::Completions(cmd) => handle_completions(cmd),
+            Commands::Completions(cmd) => run_completions(cmd.clone()),
             Commands::Version(v) => {
                 println!("csm {}", env!("CARGO_PKG_VERSION"));
                 if v.detailed {
@@ -213,8 +194,7 @@ mod native {
                         bind: args.bind.clone(),
                         database: db_path,
                         auth_token: std::env::var("CSM_MCP_BEARER_TOKEN").ok(),
-                        allowed_hosts: (!args.allowed_hosts.is_empty())
-                            .then(|| args.allowed_hosts.clone()),
+                        allowed_hosts: allowed_hosts(&args.allowed_hosts),
                         allowed_origins: args.allowed_origins.clone(),
                         ttl_cleanup_interval: args.ttl_cleanup.ttl_cleanup_interval,
                     };
@@ -234,16 +214,85 @@ mod native {
 /// torn down here rather than in each binary.
 pub fn main() -> std::process::ExitCode {
     use clap::Parser;
-    use native::{CliArgs, ExitCode, format_error, init_tracing, run_async};
+    use native::{CliArgs, ExitCode, format_error, run_async, tracing_level};
+    use tracing_subscriber::FmtSubscriber;
 
     let args = CliArgs::parse();
     let output_format = args.output_format;
-    init_tracing(args.verbose, None, None);
+    if std::env::var("NO_COLOR").is_ok() {
+        colored::control::set_override(false);
+    }
+    let _ = tracing::subscriber::set_global_default(
+        FmtSubscriber::builder()
+            .with_max_level(tracing_level(args.verbose))
+            .with_target(false)
+            .with_writer(std::io::stderr)
+            .finish(),
+    );
     match run_async(args) {
         Ok(_) => std::process::ExitCode::from(ExitCode::Success as u8),
         Err(ref e) => {
             eprintln!("{}", format_error(e, output_format));
             std::process::ExitCode::from(ExitCode::from(e) as u8)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::native::*;
+    use std::path::Path;
+
+    #[test]
+    fn verbosity_saturates_at_trace() {
+        assert_eq!(tracing_level(0), Level::ERROR);
+        assert_eq!(tracing_level(1), Level::WARN);
+        assert_eq!(tracing_level(2), Level::INFO);
+        assert_eq!(tracing_level(3), Level::DEBUG);
+        assert_eq!(tracing_level(4), Level::TRACE);
+        assert_eq!(tracing_level(u8::MAX), Level::TRACE);
+    }
+
+    #[test]
+    fn errors_preserve_the_message_and_json_envelope() -> Result<(), serde_json::Error> {
+        let err = CliError::Config("bad \"path\"".into());
+        let json = format_error(&err, OutputFormat::Json);
+        let value: serde_json::Value = serde_json::from_str(&json)?;
+        assert_eq!(
+            value,
+            serde_json::json!({"status": "error", "error": err.to_string()})
+        );
+        let table = format_error(&err, OutputFormat::Table);
+        assert!(table.ends_with(&format!(": {err}")));
+        Ok(())
+    }
+
+    #[test]
+    fn explicit_database_precedes_index_validation() -> Result<(), CliError> {
+        let db = Path::new("explicit.db");
+        let index = Path::new("index.db");
+        let resolved = resolve_database_path(Some(db), false, Some(index))?;
+        assert_eq!(resolved.as_deref(), Some(db));
+        Ok(())
+    }
+
+    #[test]
+    fn custom_index_requires_git_local() -> Result<(), CliError> {
+        let index = Path::new("custom.db");
+        assert!(matches!(
+            resolve_database_path(None, false, Some(index)),
+            Err(CliError::Config(message)) if message.contains("--git-local")
+        ));
+        let resolved = resolve_database_path(None, true, Some(index))?;
+        assert_eq!(resolved.as_deref(), Some(index));
+        Ok(())
+    }
+
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn empty_hosts_keep_transport_defaults() {
+        assert_eq!(allowed_hosts(&[]), None);
+        let hosts = vec!["memory.example".to_string(), "localhost".to_string()];
+        assert_eq!(allowed_hosts(&hosts), Some(hosts));
     }
 }

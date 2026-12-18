@@ -3583,3 +3583,8 @@ environment on a fresh clone).
 - **Self-inflicted, recorded**: `touch src/main.rs` while probing the collision *created* an empty
   `src/main.rs`, which cargo auto-discovers as an implicit bin target, and the next build failed
   with `E0601: main function not found`. Removed; `touch` on a missing path is a write.
+
+## 2026-12-18 — #1175 CLI dispatcher
+
+Added library tests for verbosity, error formatting, path precedence and MCP host defaults.
+Kept both binary shims and the existing mutation threshold.
