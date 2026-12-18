@@ -8,7 +8,9 @@
 
 use crate::cli::args::{OutputFormat, QueryArgs};
 use crate::cli::commands::{
-    create_framework_advanced, print_success, print_warning, truncate_preview,
+    create_framework_advanced, print_success, print_warning,
+    query_confidence::{low_confidence_notice, top_score},
+    truncate_preview,
 };
 use crate::cli::error::{CliError, Result};
 use crate::retrieval::hybrid::{HybridMode, HybridResult};
@@ -25,6 +27,14 @@ pub async fn run_query(
         return Err(CliError::Validation(format!(
             "min-score must be between 0.0 and 1.0, got {}",
             args.min_score
+        )));
+    }
+
+    // Validate confidence floor
+    if !(0.0..=1.0).contains(&args.confidence_floor) {
+        return Err(CliError::Validation(format!(
+            "confidence-floor must be between 0.0 and 1.0, got {}",
+            args.confidence_floor
         )));
     }
 
@@ -82,11 +92,27 @@ pub async fn run_query(
         HybridResult::Abstained(_) => Vec::new(),
     };
 
+    // The confidence notice reads the best score *before* `--min-score` filtering, so it stays
+    // true when the caller's own filter hides every row.
+    let best_before_filter = top_score(merged_results.iter().map(|(_, score)| *score));
+
     // Filter by min_score
     let filtered: Vec<_> = merged_results
         .into_iter()
         .filter(|(_, score)| *score >= args.min_score as f32)
         .collect();
+
+    // Never let a lexical score look like evidence (ADR-0109). Advisory, and never a row filter:
+    // the measured bands interleave, so any filtering default would hide correct hits. Written to
+    // stderr because stdout carries either the table or a JSON array that must stay parseable.
+    if let Some(notice) = low_confidence_notice(
+        args.semantic_only,
+        best_before_filter,
+        args.confidence_floor,
+    ) && !matches!(format, OutputFormat::Quiet)
+    {
+        eprintln!("warning: {notice}");
+    }
 
     match format {
         OutputFormat::Json => {
@@ -158,4 +184,82 @@ pub async fn run_query(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    //! Validation cases only: every one of them returns before the framework (and the database) is
+    //! touched, which is why they are unit tests and not CLI integration tests. The mutation gate
+    //! runs `--lib`, so a deleted bounds check has to be visible here or nowhere.
+
+    use super::run_query;
+    use crate::cli::args::{OutputFormat, QueryArgs};
+    use crate::cli::error::CliError;
+
+    fn args(text: &str) -> QueryArgs {
+        QueryArgs {
+            namespace: "_default".to_string(),
+            text: text.to_string(),
+            top_k: 10,
+            min_score: 0.0,
+            confidence_floor: 0.15,
+            code_aware: false,
+            compact: false,
+            semantic_only: true,
+            keyword_only: false,
+            keyword_weight: None,
+            provider: None,
+        }
+    }
+
+    async fn error_for(args: QueryArgs) -> CliError {
+        run_query(args, None, OutputFormat::Json)
+            .await
+            .expect_err("validation must reject this")
+    }
+
+    #[tokio::test]
+    async fn an_out_of_range_confidence_floor_is_rejected() {
+        for floor in [2.0, -0.5] {
+            let mut bad = args("x");
+            bad.confidence_floor = floor;
+            match error_for(bad).await {
+                CliError::Validation(msg) => {
+                    assert!(msg.contains("confidence-floor"), "{msg}");
+                    assert!(msg.contains(&floor.to_string()), "{msg}");
+                }
+                other => panic!("expected a validation error, got {other:?}"),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn an_out_of_range_min_score_is_rejected() {
+        let mut bad = args("x");
+        bad.min_score = 1.5;
+        match error_for(bad).await {
+            CliError::Validation(msg) => assert!(msg.contains("min-score"), "{msg}"),
+            other => panic!("expected a validation error, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_zero_top_k_is_rejected() {
+        let mut bad = args("x");
+        bad.top_k = 0;
+        match error_for(bad).await {
+            CliError::Validation(msg) => assert!(msg.contains("top-k"), "{msg}"),
+            other => panic!("expected a validation error, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn the_two_modes_stay_mutually_exclusive() {
+        let mut bad = args("x");
+        bad.keyword_only = true;
+        match error_for(bad).await {
+            CliError::Validation(msg) => assert!(msg.contains("--semantic-only"), "{msg}"),
+            other => panic!("expected a validation error, got {other:?}"),
+        }
+    }
 }
