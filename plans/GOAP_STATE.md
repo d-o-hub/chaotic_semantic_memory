@@ -388,7 +388,25 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: document_lexical_text_vector_1171  # 2026-12-17 (fifth): #1171 ->
+  action_last_completed: unify_cli_dispatcher_0110  # 2026-12-17 (sixth): the two `csm` binaries ->
+                               #   `src/bin/csm.rs` (247 lines) and `crates/csm-cli/src/main.rs` (250)
+                               #   were copies of the same program - a full diff returned a file-level
+                               #   allow and one rustfmt difference, nothing else. The dispatcher moved
+                               #   into `src/cli/entry.rs` (249), both bins are shims (5 and 12 lines),
+                               #   and the 497 lines of glue are now 266 in one place. Neither target was
+                               #   removed: the root facade serves `cargo install --path .`, csm-cli serves
+                               #   `cargo install csm-cli` and the npm channel. Every `--bin csm` now names
+                               #   its package (`-p`), because `cargo build --bin csm` matches both: measured
+                               #   two "output filename collision" warnings unqualified vs zero with `-p`,
+                               #   and target/debug/csm is whichever finished last. validate.sh greps
+                               #   scripts/ and .github/workflows for the unqualified form (verified both
+                               #   directions, including against an injected bad line and its own comment
+                               #   prose). ADR-0110. Verified at the seam: the skill page fixture runs 14
+                               #   documented commands through the binary (11 cases), cli_parity passes, and
+                               #   inject/query/get/stats/probe/completions/export plus the error path's
+                               #   exit 3 were run against the shim. Verdict: plans/PR_ROAST_2026_12_17.md
+                               #   section 9.
+                               #   Prior: document_lexical_text_vector_1171  # 2026-12-17 (fifth): #1171 ->
                                #   the text vector is a position-sensitive bag of hashed tokens, and the
                                #   docs sold it as "recall by meaning". The issue was right at every line
                                #   (encoder.rs:88-96 defaults, permute(pos*stride), no n-gram overlay, the

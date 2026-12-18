@@ -16,6 +16,13 @@
 > reconciliation snapshot the file. Do not re-add completed entries.
 
 ```yaml
+# Last session note 2026-12-17 (sixth): the queue stays empty. The duplicate `csm` binary targets
+# recorded in the previous note were fixed (`unify_cli_dispatcher_0110` in GOAP_STATE.md; ADR-0110;
+# verdict in plans/PR_ROAST_2026_12_17.md §9): one dispatcher in `src/cli/entry.rs`, two shims, and
+# a validate.sh sensor that fails on an unqualified `--bin csm`. The other two recorded findings
+# stay open and unfiled: the untracked `.claude/skills` farm that vanishes, and the one-off
+# `cargo build --bin csm` failure that did not reproduce. #1070 is still owner-only (revoke the
+# legacy crates.io token).
 # Last session note 2026-12-17 (fifth): the queue stays empty. #1171 — the text vector is a
 # position-sensitive bag of hashed tokens while the docs promised recall by meaning — is
 # implemented in the session that started it (`document_lexical_text_vector_1171` in

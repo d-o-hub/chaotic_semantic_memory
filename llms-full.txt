@@ -68,20 +68,6 @@ Created by: [cargo-llms-txt](https://github.com/masinc/cargo-llms-txt)
 
 ## Table of Contents
 
-### src/bin/csm.rs
-
-- pub use native::chaotic_semantic_memory::cli::commands::watch::EventFilter
-- pub use native::chaotic_semantic_memory::cli::{CliArgs, CliError, Commands, CompletionsArgs, ExitCode, OutputFormat, ensure_git_local_dir, resolve_git_local_path, run_associate, run_associations, run_completions, run_delete, run_diff, run_disassociate, run_export, run_get, run_history, run_import, run_index_dir, run_index_jsonl, run_inject, run_metrics, run_path, run_probe, run_probe_filtered, run_probe_graph, run_query, run_rollback, run_stats, run_traverse, run_update, run_watch}
-- pub use native::clap::Parser
-- pub use native::colored::Colorize
-- pub use native::tracing::Level
-- pub use native::tracing_subscriber::FmtSubscriber
-- pub fn native::init_tracing
-- pub fn native::format_error
-- pub fn native::handle_completions
-- pub fn native::resolve_database_path
-- pub fn native::run_async
-
 ### src/bridge_persistence.rs
 
 - pub fn absence_from_abstention
@@ -313,6 +299,21 @@ Created by: [cargo-llms-txt](https://github.com/masinc/cargo-llms-txt)
 - impl EventFilter
 - pub fn run_watch
 
+### src/cli/entry.rs
+
+- pub use native::crate::cli::commands::watch::EventFilter
+- pub use native::crate::cli::{CliArgs, CliError, Commands, CompletionsArgs, ExitCode, OutputFormat, ensure_git_local_dir, resolve_git_local_path, run_associate, run_associations, run_completions, run_delete, run_diff, run_disassociate, run_export, run_get, run_history, run_import, run_index_dir, run_index_jsonl, run_inject, run_metrics, run_path, run_probe, run_probe_filtered, run_probe_graph, run_query, run_rollback, run_stats, run_traverse, run_update, run_watch}
+- pub use native::clap::Parser
+- pub use native::colored::Colorize
+- pub use native::tracing::Level
+- pub use native::tracing_subscriber::FmtSubscriber
+- pub fn native::init_tracing
+- pub fn native::format_error
+- pub fn native::handle_completions
+- pub fn native::resolve_database_path
+- pub fn native::run_async
+- pub fn main
+
 ### src/cli/error.rs
 
 - pub enum CliError
@@ -339,6 +340,7 @@ Created by: [cargo-llms-txt](https://github.com/masinc/cargo-llms-txt)
 - pub mod args
 - pub mod args_commands
 - pub mod commands
+- pub mod entry
 - pub mod error
 - pub mod git_local
 - pub mod mcp
@@ -1372,80 +1374,6 @@ produces a complete schema-tagged artifact and validates before it installs.
 
 ```bash
 ## src/bin/csm.rs
-
-### chaotic_semantic_memory::cli::commands::watch::EventFilter
-
-```rust
-pub use chaotic_semantic_memory::cli::commands::watch::EventFilter;
-```
-
-### chaotic_semantic_memory::cli::{CliArgs, CliError, Commands, CompletionsArgs, ExitCode, OutputFormat, ensure_git_local_dir, resolve_git_local_path, run_associate, run_associations, run_completions, run_delete, run_diff, run_disassociate, run_export, run_get, run_history, run_import, run_index_dir, run_index_jsonl, run_inject, run_metrics, run_path, run_probe, run_probe_filtered, run_probe_graph, run_query, run_rollback, run_stats, run_traverse, run_update, run_watch}
-
-```rust
-pub use chaotic_semantic_memory::cli::{CliArgs, CliError, Commands, CompletionsArgs, ExitCode, OutputFormat, ensure_git_local_dir, resolve_git_local_path, run_associate, run_associations, run_completions, run_delete, run_diff, run_disassociate, run_export, run_get, run_history, run_import, run_index_dir, run_index_jsonl, run_inject, run_metrics, run_path, run_probe, run_probe_filtered, run_probe_graph, run_query, run_rollback, run_stats, run_traverse, run_update, run_watch};
-```
-
-### clap::Parser
-
-```rust
-pub use clap::Parser;
-```
-
-### colored::Colorize
-
-```rust
-pub use colored::Colorize;
-```
-
-### format_error
-
-```rust
-pub fn format_error(err: &CliError, format: OutputFormat) -> String
-```
-
-### handle_completions
-
-```rust
-pub fn handle_completions(args: &CompletionsArgs) -> Result<(), CliError>
-```
-
-### init_tracing
-
-```rust
-pub fn init_tracing(verbose: u8, _otlp_endpoint: Option<String>, _prometheus_bind: Option<String>) -> Option<Box<dyn Trait>>
-```
-
-### resolve_database_path
-
-```rust
-pub fn resolve_database_path(database: Option<&std::path::Path>, git_local: bool, index_path: Option<&std::path::Path>) -> Result<Option<std::path::PathBuf>, CliError>
-```
-
-Resolve database path from CLI arguments.
-
-Priority order:
-1. Explicit --database path (if provided)
-2. Explicit --index-path (if provided with --git-local)
-3. Git-local storage (.git/memory-index/csm.db) if in git repo and no --database
-4. None (in-memory mode) if not in git repo and no --database
-
-### run_async
-
-```rust
-pub fn run_async(args: CliArgs) -> Result<((), OutputFormat), CliError>
-```
-
-### tracing::Level
-
-```rust
-pub use tracing::Level;
-```
-
-### tracing_subscriber::FmtSubscriber
-
-```rust
-pub use tracing_subscriber::FmtSubscriber;
-```
 
 ## src/bridge_persistence.rs
 
@@ -2581,6 +2509,93 @@ Run the watch command.
 `ttl_cleanup_interval_seconds` comes from `--ttl-cleanup-interval` and is the
 only way this long-running process gets a background TTL reaper; `0` (the
 default) leaves the reaper off, exactly as before the flag existed.
+
+## src/cli/entry.rs
+
+### clap::Parser
+
+```rust
+pub use clap::Parser;
+```
+
+### colored::Colorize
+
+```rust
+pub use colored::Colorize;
+```
+
+### crate::cli::commands::watch::EventFilter
+
+```rust
+pub use crate::cli::commands::watch::EventFilter;
+```
+
+### crate::cli::{CliArgs, CliError, Commands, CompletionsArgs, ExitCode, OutputFormat, ensure_git_local_dir, resolve_git_local_path, run_associate, run_associations, run_completions, run_delete, run_diff, run_disassociate, run_export, run_get, run_history, run_import, run_index_dir, run_index_jsonl, run_inject, run_metrics, run_path, run_probe, run_probe_filtered, run_probe_graph, run_query, run_rollback, run_stats, run_traverse, run_update, run_watch}
+
+```rust
+pub use crate::cli::{CliArgs, CliError, Commands, CompletionsArgs, ExitCode, OutputFormat, ensure_git_local_dir, resolve_git_local_path, run_associate, run_associations, run_completions, run_delete, run_diff, run_disassociate, run_export, run_get, run_history, run_import, run_index_dir, run_index_jsonl, run_inject, run_metrics, run_path, run_probe, run_probe_filtered, run_probe_graph, run_query, run_rollback, run_stats, run_traverse, run_update, run_watch};
+```
+
+### format_error
+
+```rust
+pub fn format_error(err: &CliError, format: OutputFormat) -> String
+```
+
+### handle_completions
+
+```rust
+pub fn handle_completions(args: &CompletionsArgs) -> Result<(), CliError>
+```
+
+### init_tracing
+
+```rust
+pub fn init_tracing(verbose: u8, _otlp_endpoint: Option<String>, _prometheus_bind: Option<String>) -> Option<Box<dyn Trait>>
+```
+
+### main
+
+```rust
+pub fn main() -> std::process::ExitCode
+```
+
+Parse arguments, initialise tracing, dispatch, and map the result to a process exit code.
+
+Sync on purpose: `run_async` is a `#[tokio::main]` entry point, so the runtime is built and
+torn down here rather than in each binary.
+
+### resolve_database_path
+
+```rust
+pub fn resolve_database_path(database: Option<&std::path::Path>, git_local: bool, index_path: Option<&std::path::Path>) -> Result<Option<std::path::PathBuf>, CliError>
+```
+
+Resolve database path from CLI arguments.
+
+Priority order:
+1. Explicit --database path (if provided)
+2. Explicit --index-path (if provided with --git-local)
+3. Git-local storage (.git/memory-index/csm.db) if in git repo and no --database
+4. None (in-memory mode) if not in git repo and no --database
+
+### run_async
+
+```rust
+pub fn run_async(args: CliArgs) -> Result<((), OutputFormat), CliError>
+```
+
+### tracing::Level
+
+```rust
+pub use tracing::Level;
+```
+
+### tracing_subscriber::FmtSubscriber
+
+```rust
+pub use tracing_subscriber::FmtSubscriber;
+```
 
 ## src/cli/error.rs
 
