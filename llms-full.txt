@@ -224,6 +224,7 @@ Created by: [cargo-llms-txt](https://github.com/masinc/cargo-llms-txt)
 - pub mod probe_filtered
 - pub mod probe_graph
 - pub mod query
+- pub mod query_confidence
 - pub mod rollback
 - pub mod stats
 - pub mod traverse
@@ -283,6 +284,12 @@ Created by: [cargo-llms-txt](https://github.com/masinc/cargo-llms-txt)
 ### src/cli/commands/query.rs
 
 - pub fn run_query
+
+### src/cli/commands/query_confidence.rs
+
+- pub const DEFAULT_CONFIDENCE_FLOOR
+- pub fn top_score
+- pub fn low_confidence_notice
 
 ### src/cli/commands/rollback.rs
 
@@ -1799,6 +1806,7 @@ pub struct QueryArgs {
     pub text: String,
     pub top_k: usize,
     pub min_score: f64,
+    pub confidence_floor: f64,
     pub code_aware: bool,
     pub compact: bool,
     pub semantic_only: bool,
@@ -2461,6 +2469,45 @@ pub fn run_probe_graph(args: ProbeGraphArgs, db_path: Option<&Path>, format: Out
 ```rust
 pub fn run_query(args: QueryArgs, db_path: Option<&Path>, format: OutputFormat) -> Result<()>
 ```
+
+## src/cli/commands/query_confidence.rs
+
+### DEFAULT_CONFIDENCE_FLOOR
+
+```rust
+pub const DEFAULT_CONFIDENCE_FLOOR: f64
+```
+
+Default floor, in the empty band between the highest paraphrase/noise score (`0.1084`) and the
+lowest same-words score (`0.1354`) measured on 2026-12-17. See the module docs for the table.
+
+### low_confidence_notice
+
+```rust
+pub fn low_confidence_notice(semantic_only: bool, top: Option<f32>, floor: f64) -> Option<String>
+```
+
+Build the low-confidence notice for a semantic-only result set.
+
+Returns `None` when there is nothing to say: the notice is scoped to `--semantic-only`
+(a hybrid score is a fusion score, not a similarity, so a floor on it would be meaningless),
+to an enabled floor (`0.0` disables), to a non-empty result set (an empty one already reports
+"no similar concepts found"), and to a top score that actually clears the floor.
+
+`top` is the best score **before** `--min-score` filtering, so the message stays true even
+when the caller's own filter hides every row.
+
+### top_score
+
+```rust
+pub fn top_score<I: IntoIterator>(scores: I) -> Option<f32>
+```
+
+Best score in a result set, or `None` when the set is empty.
+
+Lives here rather than in the command so the mutation gate can see it: `--lib` runs these
+tests, and a flipped comparison in a hand-rolled max is exactly the kind of mutant a CLI
+integration test would never catch.
 
 ## src/cli/commands/rollback.rs
 
