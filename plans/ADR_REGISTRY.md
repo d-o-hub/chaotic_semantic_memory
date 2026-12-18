@@ -112,6 +112,7 @@
 | 0105 | Remote Backup and Restore Divergence: Export/Import Is the Path | Accepted | [adr/0105-remote-backup-restore-divergence.md](adr/0105-remote-backup-restore-divergence.md) |
 | 0106 | Release Trigger Moves to Tag Push With an Automated Bump Proposal | Accepted | [adr/0106-release-trigger-tag-push.md](adr/0106-release-trigger-tag-push.md) |
 | 0107 | crates.io Publishing Lives in `release.yml`, Where the Trusted-Publisher Configs Point | Accepted | [adr/0107-crates-io-publish-inside-release-yml.md](adr/0107-crates-io-publish-inside-release-yml.md) |
+| 0108 | Benchmark Run Comparability (offline `compare`, `run.json`) | Accepted | [adr/0108-benchmark-run-comparability.md](adr/0108-benchmark-run-comparability.md) |
 
 ## Status Definitions
 

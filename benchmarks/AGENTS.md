@@ -43,6 +43,7 @@ Every benchmark run must write:
 - `summary.json`
 - `results.jsonl`
 - `report.md`
+- `run.json` (ADR-0108: the context `compare` needs; no timestamp, so a frozen-input re-run is byte-identical)
 
 Optional outputs:
 - `reader_cases.jsonl`

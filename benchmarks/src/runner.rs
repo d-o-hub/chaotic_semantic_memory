@@ -3,12 +3,15 @@
 
 use crate::{
     cli::{Cli, Mode},
-    dataset,
+    dataset, digest,
     memory_adapter::MemoryAdapter,
     metrics,
     reader::Reader,
     report, scorer,
-    types::{BenchmarkMetadata, CaseResult, RetrievedItem, TaskType},
+    types::{
+        task_type_name, BenchmarkMetadata, CaseResult, DatasetFacts, GoldFacts, RetrievedItem,
+        RunConfigFacts, RunMetadata, TaskType,
+    },
 };
 use anyhow::Result;
 use std::{process::Command, time::Instant};
@@ -45,6 +48,40 @@ pub async fn run(cli: Cli) -> Result<()> {
     sys.refresh_processes(ProcessesToUpdate::Some(&[pid]), false);
     peak_mem = peak_mem.max(sys.process(pid).map_or(0, |p| p.memory()));
     let ingest_ms = start_ingest.elapsed().as_millis();
+
+    // Record what this run saw, so a later comparison can refuse to guess (ADR-0108).
+    let sessions_digest = digest::file_digest(&cli.dataset_dir.join("sessions.jsonl"))?;
+    let mut task_mix = std::collections::BTreeMap::new();
+    for query_case in &queries {
+        *task_mix
+            .entry(task_type_name(&query_case.task_type))
+            .or_insert(0_usize) += 1;
+    }
+    let run_metadata = RunMetadata {
+        schema: crate::compare::SCHEMA,
+        dataset: DatasetFacts {
+            dir: cli.dataset_dir.display().to_string(),
+            version: manifest.version.clone(),
+            seed: manifest.seed,
+            session_count: manifest.session_count,
+            sessions_digest,
+        },
+        gold_labels: GoldFacts {
+            digest: digest::gold_labels_digest(&queries),
+            cases: queries.len(),
+            abstain_cases: queries.iter().filter(|q| q.should_abstain).count(),
+            task_mix,
+        },
+        config: RunConfigFacts {
+            mode: cli.mode.to_string(),
+            top_k: cli.top_k,
+            abstain_threshold: cli.abstain_threshold,
+            reader_mode_enabled: matches!(cli.mode, Mode::ReaderLite),
+        },
+        scorer_version: scorer::VERSION,
+        adapter: "in-memory".to_string(),
+        source_revision: resolve_commit_sha(),
+    };
 
     println!("Running queries...");
     let mut results = Vec::new();
@@ -216,14 +253,17 @@ pub async fn run(cli: Cli) -> Result<()> {
     let summary_path = cli.out_dir.join("summary.json");
     let results_path = cli.out_dir.join("results.jsonl");
     let report_path = cli.out_dir.join("report.md");
+    let run_path = cli.out_dir.join(crate::compare::RUN_JSON);
     report::write_summary(&summary_path, &summary)?;
     report::write_results_jsonl(&results_path, &results)?;
+    report::write_run_metadata(&run_path, &run_metadata)?;
     report::write_markdown(
         &report_path,
         &summary,
         &metadata,
         &summary_path,
         &results_path,
+        &run_path,
     )?;
 
     println!("Benchmark complete.");

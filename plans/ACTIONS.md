@@ -16,6 +16,13 @@
 > reconciliation snapshot the file. Do not re-add completed entries.
 
 ```yaml
+# Last session note 2026-12-17 (fourth): the queue stays empty. #1165 — `benchmarks/` could run a
+# dataset but could not compare two runs without diffing two different experiments — is implemented
+# in the session that started it (`compare_benchmark_runs_offline_1165` in GOAP_STATE.md; verdict in
+# plans/PR_ROAST_2026_12_17.md §7). Every run now writes `run.json` and `compare` refuses to diff
+# runs whose dataset digest, gold digest, `top_k`, mode or scorer version differ. Nothing was queued
+# between start and completion. Still open: #1171 (text vector is lexical; document it and add a
+# confidence floor), #1070 (owner-only: revoke the legacy crates.io token).
 # Last session note 2026-12-17 (third): the queue stays empty. #1169 — the script-catalog caller
 # scan skipped suffixless files, so `.githooks/pre-commit` was invisible and `validate-skills.sh`
 # read as `operator-only` while it blocked commits — is implemented in the session that started
