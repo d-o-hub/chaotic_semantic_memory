@@ -16,6 +16,14 @@
 > reconciliation snapshot the file. Do not re-add completed entries.
 
 ```yaml
+# Last session note 2026-12-17 (fifth): the queue stays empty. #1171 — the text vector is a
+# position-sensitive bag of hashed tokens while the docs promised recall by meaning — is
+# implemented in the session that started it (`document_lexical_text_vector_1171` in
+# GOAP_STATE.md; verdict in plans/PR_ROAST_2026_12_17.md §8). The issue's proposed 0.1 filtering
+# floor was measured to hide correct hits, so the guard reports low confidence instead of
+# dropping rows. Still open: #1070 (owner-only: revoke the legacy crates.io token) and the two
+# findings the roast recorded but did not file (duplicate `csm` bin target on target/debug/csm;
+# the untracked .claude/skills farm that vanished mid-session).
 # Last session note 2026-12-17 (fourth): the queue stays empty. #1165 — `benchmarks/` could run a
 # dataset but could not compare two runs without diffing two different experiments — is implemented
 # in the session that started it (`compare_benchmark_runs_offline_1165` in GOAP_STATE.md; verdict in

@@ -17,6 +17,7 @@ pub mod probe;
 pub mod probe_filtered;
 pub mod probe_graph;
 pub mod query;
+pub mod query_confidence;
 pub mod rollback;
 pub mod stats;
 pub mod traverse;

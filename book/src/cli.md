@@ -48,7 +48,8 @@ Text-based similarity search (encodes text and finds similar concepts):
 # Hybrid search (keyword + semantic)
 csm query "machine learning neural networks" -k 10 --database csm_memory.db
 
-# Semantic-only HDC search
+# Semantic-only HDC search. The text vector matches wording, not meaning: below the
+# 0.15 confidence floor the CLI prints `low confidence` on stderr (ADR-0109).
 csm query "machine learning" --semantic-only -k 5 --database memory.db
 
 # Keyword-only BM25 search

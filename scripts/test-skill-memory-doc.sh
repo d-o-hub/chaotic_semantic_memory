@@ -75,9 +75,13 @@ assert_recall() {
     "${CSM_BIN}" --database "${db}" inject "${SENTINEL}" \
         --metadata '{"operation":"sentinel","context":"random-vector baseline"}' \
         --output-format quiet > /dev/null 2>&1
+    # `--confidence-floor 0` and a separate stderr file, both deliberately: the advisory notice
+    # (ADR-0109) goes to stderr, and merging it into a file that is then parsed as JSON is how a
+    # correct score turns into a JSONDecodeError. This case measures the raw ranking, so it asks
+    # for the unjudged output.
     if ! "${CSM_BIN}" --database "${db}" query "${RECALL_PHRASE}" -k 10 --semantic-only \
-            --output-format json > "${out}" 2>&1; then
-        echo "recall query exited non-zero: $(tail -2 "${out}")"
+            --confidence-floor 0 --output-format json > "${out}" 2>"${WORK}/recall.err"; then
+        echo "recall query exited non-zero: $(tail -2 "${WORK}/recall.err")"
         return 1
     fi
     python3 -c '
@@ -151,6 +155,48 @@ if "${CSM_BIN}" --database "${db}" get "${DOC_CONCEPT}" --output-format json > "
     ok "the page's documented id ${DOC_CONCEPT} exists"
 else
     no "the documented id ${DOC_CONCEPT} is missing: $(tail -2 "${WORK}/get.json")"
+fi
+
+# 3b. The confidence contract (ADR-0109). Measured 2026-12-17: a correct
+#     paraphrase (0.054-0.058) and an unrelated concept (0.057-0.082) score
+#     alike, so the CLI must not present a below-floor score as a match. The
+#     notice is advisory: it never removes a row, which is what keeps the
+#     measurement above available.
+note_for() {
+    local db="$1" text="$2"
+    "${CSM_BIN}" --database "${db}" query "${text}" -k 5 --semantic-only \
+        --output-format json > /dev/null 2>"${WORK}/note.txt"
+    cat "${WORK}/note.txt"
+}
+verbatim_note="$(note_for "${db}" "load_merge skips a conflicting on-disk entry instead of overwriting it")"
+if [[ -z "${verbatim_note}" ]]; then
+    ok "a verbatim query is not flagged low confidence"
+elif [[ "${verbatim_note}" == *"low confidence"* ]]; then
+    no "a verbatim query was flagged low confidence: ${verbatim_note}"
+else
+    # Any other stderr means the probe itself is broken, not that the contract held.
+    no "the verbatim probe wrote unexpected stderr: ${verbatim_note}"
+fi
+paraphrase_note="$(note_for "${db}" "what happens when a merge would overwrite a file that already exists on disk")"
+if [[ "${paraphrase_note}" == *"low confidence"* ]]; then
+    ok "a paraphrase is reported low confidence"
+else
+    no "a paraphrase passed silently, so a lexical score can still look like evidence: ${paraphrase_note}"
+fi
+if "${CSM_BIN}" --database "${db}" query "what happens when a merge would overwrite a file" \
+        -k 5 --semantic-only --confidence-floor 0 --output-format json > /dev/null 2>"${WORK}/note0.txt" \
+        && [[ ! -s "${WORK}/note0.txt" ]]; then
+    ok "--confidence-floor 0 silences the notice"
+else
+    no "--confidence-floor 0 did not silence the notice: $(cat "${WORK}/note0.txt")"
+fi
+
+# 3c. The page must not promise meaning again. The whole defect was prose that
+#     read correctly and failed on contact, so the claim itself is a fixture case.
+if grep -Eqi "recall by meaning|vector carries the meaning" "${docs[@]}"; then
+    no "a page still claims semantic recall by meaning (ADR-0109 measured otherwise)"
+else
+    ok "no page claims recall by meaning"
 fi
 
 # 4. Negative control A: `probe "<phrase>"` — the recall bug the page shipped

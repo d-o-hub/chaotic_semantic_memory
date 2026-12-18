@@ -101,7 +101,9 @@ impl Default for TextEncoderConfig {
 /// Produces consistent `HVec10240` vectors from text input without external dependencies.
 /// The encoding is:
 /// - **Deterministic**: Same input always produces same output
-/// - **Similarity-preserving**: Similar texts produce similar vectors
+/// - **Wording-preserving**: texts that share tokens produce similar vectors; a paraphrase does
+///   not, and word order changes the vector by construction (position permutation). Measured
+///   bands and the resulting CLI contract: ADR-0109.
 /// - **WASM-compatible**: No external dependencies
 #[derive(Debug, Clone, Default)]
 pub struct TextEncoder {

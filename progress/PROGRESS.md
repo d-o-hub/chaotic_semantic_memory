@@ -3527,3 +3527,33 @@ environment on a fresh clone).
   with `CaseKey::of` and the diff helpers `pub(crate)` so nothing outside the binary builds a delta.
 - **Recorded, not fixed**: `benchmarks/src/memory_adapter.rs` is 631 lines and pre-existing — the
   LOC gate scans `src` and `crates` only, so the 500-line invariant has never applied to it.
+
+## 2026-12-17 (fifth) — #1171 the text vector measures wording
+
+- **Verified the diagnosis, overturned the fix.** `crates/csm-core-lib/src/encoder.rs` defaults
+  (`:88-96`) hash each whitespace token, permute it by position (`permute(pos * stride)`, stride
+  1) and bundle, with `ngram_size: None` — order-sensitive by construction, no stemming, no
+  synonymy. The encoder's doc promised "Similarity-preserving" and the skill page promised
+  "Recall by meaning". Both were false as written.
+- **Re-measured on `6edfec6b`** across two databases: verbatim `1.0000`, one word changed
+  `0.7553`, same words reordered `0.1354`, the page's own recall phrase `0.1084`/`0.0963`, an
+  unrelated concept `0.0816`, a correct paraphrase `0.0576`/`0.0541`, an unrelated same-domain
+  concept `0.0566`, an unrelated domain `0.0068`. Correct and incorrect hits **interleave in
+  `0.054..0.109`**, so the issue's proposed ~0.1 filtering floor would hide the correct `0.0963`
+  and the unrelated `0.0816` alike.
+- **Shipped**: `--confidence-floor <SCORE>` (default `0.15`, in the empty band between `0.1084`
+  and `0.1354`) prints one `low confidence` line on stderr for `--semantic-only`, naming the score
+  and the floor; it never removes a row, `--min-score` stays the only filter, `--confidence-floor
+  0` silences it, and hybrid mode is never judged (a fusion score measured `0.8000` for an
+  unrelated concept via a metadata keyword hit).
+- **Docs**: the skill page now leads with the mechanism and the measured table plus the
+  length-dilution finding (`0.393` for a 300-character observation against its own opening phrase
+  versus `1.000` for a one-sentence one); `csm query --help`, `book/src/cli.md` and `AGENTS.md`
+  step 15 say the same at the point of use; the encoder doc comment says "Wording-preserving".
+  ADR-0109 records the decision and the rejected alternatives.
+- **Second-order defect found by the first fixture run**: `scripts/test-skill-memory-doc.sh` sent
+  `2>&1` into the file it then parsed as JSON, so the new stderr notice turned a correct score
+  (`0.108`) into a `JSONDecodeError`. Capture is stdout-only now, with `--confidence-floor 0`,
+  because that case measures the raw ranking. Fixture: 11 cases, 0 failures, 4 of them new.
+- **Gates**: 291 lib tests, `clippy --all-targets -D warnings` clean on both crates, fmt clean,
+  `cli_parity` 3 pass, `validation_errors` 18 pass, ADR parity registry 107 / disk 106.

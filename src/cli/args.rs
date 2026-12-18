@@ -159,9 +159,18 @@ pub struct QueryArgs {
     #[arg(short = 'k', long, default_value = "10")]
     pub top_k: usize,
 
-    /// Minimum similarity score (0.0-1.0) for results.
+    /// Minimum score (0.0-1.0) to report a result. Filters the ranking; it does not judge it.
     #[arg(short, long, default_value = "0.0")]
     pub min_score: f64,
+
+    /// Score below which `--semantic-only` reports "low confidence" (0 disables).
+    ///
+    /// The text vector matches wording, not meaning: the same words reordered score ~0.135,
+    /// while a correct paraphrase (~0.054) and an unrelated concept (~0.082) score alike. Below
+    /// this floor a score cannot be read as a match, so the CLI says so rather than letting the
+    /// number look like evidence. The notice never removes a row; `--min-score` still filters.
+    #[arg(long, value_name = "SCORE", default_value = "0.15")]
+    pub confidence_floor: f64,
 
     /// Use code-aware encoding for source code content.
     #[arg(long)]

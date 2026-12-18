@@ -54,13 +54,39 @@ csm --database "$CSM_MEMORY_DB" inject \
   --metadata '{"operation":"error_resolution","context":"load_merge conflict policy","result":"skip-on-conflict","timestamp":"2026-12-08"}'
 ```
 
-## Recall by meaning
+## Recall by wording, not by meaning
 
-`query` is hybrid (semantic + keyword) unless told otherwise, so a keyword hit
-on the metadata can return the concept while the vector itself is noise. Use
-`--semantic-only` when the question is whether the vector carries the meaning:
-measured on the concepts this page writes, `0.108` semantic against `0.011` for
-a random-vector concept in the same database.
+The text encoder is a **position-sensitive bag of hashed tokens**
+(`crates/csm-core-lib/src/encoder.rs`): lowercase, split on whitespace, hash each token, permute
+it by its position, bundle. There is no stemming, no synonymy and no n-gram overlay, and word
+order changes the vector by construction. A semantic score therefore measures **shared wording**,
+and this page promised semantic recall until ADR-0109 measured otherwise on `6edfec6b`:
+
+| query | top score |
+|---|---|
+| the stored sentence, verbatim | 1.0000 |
+| one word changed | 0.7553 |
+| the same words, reordered | 0.1354 |
+| the stored sentence's own recall phrase — **correct** hit | 0.1084, 0.0963 |
+| an unrelated concept in the same database — **wrong** hit | 0.0816 |
+| a paraphrase — **correct** hit | 0.0576, 0.0541 |
+| an unrelated concept, same domain — **wrong** hit | 0.0566 |
+
+Correct and wrong hits **interleave** in `0.054..0.109`, so no threshold separates them: read a
+score as "how much of my wording is in there", never as "is this the concept I meant". Below
+`0.15` the CLI now prints `low confidence` on stderr and still shows the ranking, because a floor
+that hides the unrelated `0.0816` also hides the correct `0.0963`
+(`src/cli/commands/query_confidence.rs` carries the table and the reasoning). Silence it with
+`--confidence-floor 0`; filter on a score you chose with `--min-score`.
+
+Long text makes it worse, because every token's contribution is diluted: a 300-character
+observation scored `0.393` against its own opening phrase, while a one-sentence observation scored
+`1.000` against its identical text. **Write one short sentence with `-t`** and recall it with the
+words it uses.
+
+`query` is hybrid (semantic + keyword) unless told otherwise, so a keyword hit on the metadata can
+return the concept while the vector itself is noise. `--semantic-only` asks the vector alone; use
+it when the question is whether the vector carries the *wording*:
 
 ```bash
 csm --database "$CSM_MEMORY_DB" query "load merge overwrite policy" -k 5 --output-format json

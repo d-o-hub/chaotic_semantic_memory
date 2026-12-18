@@ -224,6 +224,7 @@ Created by: [cargo-llms-txt](https://github.com/masinc/cargo-llms-txt)
 - pub mod probe_filtered
 - pub mod probe_graph
 - pub mod query
+- pub mod query_confidence
 - pub mod rollback
 - pub mod stats
 - pub mod traverse
@@ -283,6 +284,12 @@ Created by: [cargo-llms-txt](https://github.com/masinc/cargo-llms-txt)
 ### src/cli/commands/query.rs
 
 - pub fn run_query
+
+### src/cli/commands/query_confidence.rs
+
+- pub const DEFAULT_CONFIDENCE_FLOOR
+- pub fn top_score
+- pub fn low_confidence_notice
 
 ### src/cli/commands/rollback.rs
 
