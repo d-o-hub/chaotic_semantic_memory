@@ -30,7 +30,7 @@ DOC_CONCEPT="skill::fix::error-resolution::load-merge-overwrite"
 
 CSM_BIN="${CSM_BIN:-${REPO_ROOT}/target/debug/csm}"
 if [[ ! -x "${CSM_BIN}" ]]; then
-    echo "Error: ${CSM_BIN} not found — run 'cargo build --bin csm' first" >&2
+    echo "Error: ${CSM_BIN} not found — run 'cargo build -p chaotic_semantic_memory --bin csm' first" >&2
     exit 1
 fi
 

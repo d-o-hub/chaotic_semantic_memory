@@ -496,12 +496,33 @@ fi
 # text query to reach what it wrote.
 if [[ -x "${SCRIPT_DIR}/test-skill-memory-doc.sh" ]]; then
   echo "==> Internal-memory skill doc execution gate"
-  cargo build --quiet --bin csm
+  # `-p` is load-bearing: the workspace has two `csm` binaries (the root facade and
+  # `csm-cli`'s), so an unqualified `--bin csm` builds both and they race for
+  # target/debug/csm. Measured 2026-12-17 (ADR-0110): two "output filename collision"
+  # warnings, and one build that failed with no error line of its own.
+  cargo build --quiet -p chaotic_semantic_memory --bin csm
   "${SCRIPT_DIR}/test-skill-memory-doc.sh"
 else
   echo "Error: scripts/test-skill-memory-doc.sh missing or not executable"
   exit 1
 fi
+
+# Sensor for the same rule, applied to every script and workflow: an unqualified
+# `--bin csm` cannot be reproduced by the next session, because the binary at
+# target/debug/csm is whichever package finished last. The guard skips its own line by
+# name (it necessarily contains the pattern it searches for) and tolerates "no match",
+# which is the passing case.
+unqualified_bin="$(grep -rn -- '--bin csm' "${SCRIPT_DIR}" .github/workflows 2>/dev/null \
+  | grep -v 'unqualified_bin' \
+  | grep -vE ':[0-9]+:[[:space:]]*#' \
+  | grep -v -- '-p chaotic_semantic_memory' \
+  | grep -v -- '-p csm-cli' || true)"
+if [[ -n "${unqualified_bin}" ]]; then
+  echo "❌ a cargo invocation selects the csm bin without -p; the workspace has two of them:"
+  printf '%s\n' "${unqualified_bin}"
+  exit 1
+fi
+echo "==> Every csm bin build names its package"
 
 # Shared conventions validation (ADR-0090)
 if [[ -x "${SCRIPT_DIR}/check-shared-conventions.sh" ]]; then
