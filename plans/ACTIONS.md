@@ -16,6 +16,13 @@
 > reconciliation snapshot the file. Do not re-add completed entries.
 
 ```yaml
+# Last session note 2026-12-20: the queue stays empty. The 14 ShellCheck warnings recorded on
+# 2026-12-18 are fixed (`shellcheck_warnings_cleared` in GOAP_STATE.md; §11 of the roast): the set
+# is clean at `--severity=warning` and the enabled gate exits 0. Three were real defects — a sed
+# `g` flag silently dropped by propagate-version.sh, a redirect that silenced the wrong stream in
+# pre-release-validate.sh, and a dead FAILED counter in sync-docs.sh. ShellCheck remains opt-in;
+# making it required needs a shellcheck install in ci.yml and is an owner decision.
+# #1070 is still owner-only (revoke the legacy crates.io token).
 # Last session note 2026-12-18: the queue stays empty. The last recorded finding — the opt-in
 # ShellCheck gate and the warning it could not see — is fixed (`shellcheck_gate_can_fire` in
 # GOAP_STATE.md; verdict in plans/PR_ROAST_2026_12_17.md §10): the runner's severity was `error`

@@ -3608,3 +3608,21 @@ Kept both binary shims and the existing mutation threshold.
 - **Catalog lesson**: naming `generate-agents.sh` in the runner's comment made the substring-based
   catalog record `run-shellcheck-optional.sh` as its caller. Rewording reverted the row; drift
   gate green.
+
+## 2026-12-20 — the ShellCheck set goes to zero, and three of the warnings were bugs
+
+- **14 → 0** at `--severity=warning` over `scripts/*.sh` + `.githooks/pre-commit`; the enabled
+  gate now exits `0` where it exited `1`.
+- **`propagate-version.sh` was dropping a sed flag**: `update_file` assigned `$3` and never used
+  it, while the README call site passes `"g"`, so its global replacement ran non-global. Proven on
+  a two-occurrence line (before: second occurrence unchanged; after: both changed). Parameter is
+  now `flags`, appended, defaulting to empty.
+- **`pre-release-validate.sh` silenced the wrong stream**: `2>&1 > /dev/null` leaves stderr on the
+  terminal, so it was `> /dev/null` with a misleading prefix. Now it says what it does.
+- **`sync-docs.sh` kept a dead `FAILED` counter**; exit codes come from `UPDATED`/`CHECK_ONLY`.
+- **Self-inflicted, caught by execution**: `readonly SCRIPT_DIR` before assignment aborts under
+  `set -e` (`line 25: SCRIPT_DIR: readonly variable`). Assign first, mark read-only second; the
+  file now carries the measured message.
+- **Verified per script**: `sync-docs --check` (the pre-commit path) and `propagate-version
+  --check` green; `plans-manager status`/`count` normal; `release-manager` banner + usage; the
+  find-loop rewrite proven to yield the identical file set.
