@@ -72,7 +72,7 @@ cmd_status() {
   ls "$ADR_DIR"/*.md 2>/dev/null | head -5 | while read f; do
     echo "  $(basename "$f")"
   done
-  [ $(ls "$ADR_DIR"/*.md 2>/dev/null | wc -l) -gt 5 ] && echo "  ... and $(($(ls "$ADR_DIR"/*.md 2>/dev/null | wc -l) - 5)) more"
+  [ "$(ls "$ADR_DIR"/*.md 2>/dev/null | wc -l)" -gt 5 ] && echo "  ... and $(( $(ls "$ADR_DIR"/*.md 2>/dev/null | wc -l) - 5 )) more"
 }
 
 cmd_count() {
@@ -110,7 +110,10 @@ cmd_truncate() {
     return 1
   fi
   
-  local lines=$(wc -l < "$file")
+  # Split from the declaration on purpose: `local x=$(cmd)` masks cmd's exit status
+  # (ShellCheck SC2155), and a truncated file here would read as an empty plan.
+  local lines
+  lines=$(wc -l < "$file")
   
   if [ "$lines" -le "$max_lines" ]; then
     log_info "File $file has $lines lines, within limit of $max_lines"
@@ -147,7 +150,8 @@ cmd_truncate() {
 
 cmd_archive() {
   local type="$1"
-  local timestamp=$(date +%Y%m%d-%H%M%S)
+  local timestamp
+  timestamp=$(date +%Y%m%d-%H%M%S)
   
   case "$type" in
     completed)
@@ -167,7 +171,8 @@ cmd_archive() {
       
     adr)
       log_info "Archiving old ADRs (keeping 10 most recent)..."
-      local adr_count=$(ls "$ADR_DIR"/*.md 2>/dev/null | wc -l)
+      local adr_count
+      adr_count=$(ls "$ADR_DIR"/*.md 2>/dev/null | wc -l)
       if [ "$adr_count" -gt 10 ]; then
         local to_archive=$((adr_count - 10))
         ls -t "$ADR_DIR"/*.md | tail -n "$to_archive" | while read f; do
@@ -230,8 +235,10 @@ cmd_sync() {
   log_info "Syncing GOAP_STATE with ACTIONS.md..."
   
   # Count complete/pending in ACTIONS.md
-  local complete_count=$(grep -c "status: complete" "$PLANS_DIR/ACTIONS.md" 2>/dev/null || echo 0)
-  local pending_count=$(grep -c "status: pending" "$PLANS_DIR/ACTIONS.md" 2>/dev/null || echo 0)
+  local complete_count
+  complete_count=$(grep -c "status: complete" "$PLANS_DIR/ACTIONS.md" 2>/dev/null || echo 0)
+  local pending_count
+  pending_count=$(grep -c "status: pending" "$PLANS_DIR/ACTIONS.md" 2>/dev/null || echo 0)
   
   log_info "ACTIONS.md: $complete_count complete, $pending_count pending"
   
