@@ -388,7 +388,23 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: unify_cli_dispatcher_0110  # 2026-12-17 (sixth): the two `csm` binaries ->
+  action_last_completed: shellcheck_gate_can_fire  # 2026-12-18: the opt-in ShellCheck gate ->
+                               #   `run-shellcheck-optional.sh` ran `shellcheck --severity=error`, and the
+                               #   whole `scripts/*.sh` + `.githooks/pre-commit` set has 0 findings at
+                               #   that severity versus 15 at `warning`: every finding here is a warning,
+                               #   so even a session that enabled the gate learned nothing, which is how
+                               #   `SC2046` (quote `$(dirname ...)`) sat at `generate-agents.sh:43`. The
+                               #   recorded finding said SC2086 - corrected by reading the line. Threshold
+                               #   is `warning` now, the line is fixed, and the fixture gains two cases
+                               #   (a stub shellcheck that answers by severity, plus argument forwarding);
+                               #   mutation-proved: reverting to `=error` prints FAIL, restoring it
+                               #   passes. Residual measured, not implied: 14 warnings in 5 files
+                               #   (plans-manager 6, release-manager 3, pre-release-validate 3,
+                               #   sync-docs 1, propagate-version 1; SC2155 x8, SC2034 x3, SC2069 x2,
+                               #   SC2046 x2, SC2044 x2), visible when enabled and not gated - a
+                               #   separate sweep because each file is release/GOAP tooling with its
+                               #   own fixtures. Verdict: plans/PR_ROAST_2026_12_17.md section 10.
+                               #   Prior: unify_cli_dispatcher_0110  # 2026-12-17 (sixth): the two `csm` binaries ->
                                #   `src/bin/csm.rs` (247 lines) and `crates/csm-cli/src/main.rs` (250)
                                #   were copies of the same program - a full diff returned a file-level
                                #   allow and one rustfmt difference, nothing else. The dispatcher moved

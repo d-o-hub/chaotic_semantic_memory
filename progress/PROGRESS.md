@@ -3588,3 +3588,23 @@ environment on a fresh clone).
 
 Added library tests for verbosity, error formatting, path precedence and MCP host defaults.
 Kept both binary shims and the existing mutation threshold.
+
+## 2026-12-18 — the opt-in ShellCheck gate could not fire
+
+- **Measured the threshold, not the symptom.** `scripts/run-shellcheck-optional.sh` ran
+  `shellcheck --severity=error`; over `scripts/*.sh` + `.githooks/pre-commit` that is **0
+  findings**, while `--severity=warning` is **15**. Every finding in this repository is a
+  warning, so enabling the gate reported nothing — which is why `SC2046` survived at
+  `scripts/generate-agents.sh:43`. The earlier record called it `SC2086`; corrected by reading
+  the line.
+- **Fixed**: the quoting (`$(basename "$(dirname "$skill_file")")`), the severity (`warning`,
+  with the measurement in a comment), and the fixture — which previously exercised only the
+  disabled and not-installed paths. It gains a stub `shellcheck` that answers by severity and an
+  argument-forwarding assertion; reverting the threshold prints `FAIL: the enabled gate passed a
+  warning-severity finding`, restoring it passes. 4 cases green.
+- **Residual, measured**: 14 warnings in 5 files (`plans-manager` 6, `release-manager` 3,
+  `pre-release-validate` 3, `sync-docs` 1, `propagate-version` 1; `SC2155` ×8, `SC2034` ×3,
+  `SC2069` ×2, `SC2046` ×2, `SC2044` ×2). Visible when enabled, not gated; a separate sweep.
+- **Catalog lesson**: naming `generate-agents.sh` in the runner's comment made the substring-based
+  catalog record `run-shellcheck-optional.sh` as its caller. Rewording reverted the row; drift
+  gate green.
