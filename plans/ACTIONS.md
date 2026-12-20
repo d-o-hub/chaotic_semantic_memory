@@ -16,6 +16,15 @@
 > reconciliation snapshot the file. Do not re-add completed entries.
 
 ```yaml
+# Last session note 2026-12-18: the queue stays empty. The last recorded finding — the opt-in
+# ShellCheck gate and the warning it could not see — is fixed (`shellcheck_gate_can_fire` in
+# GOAP_STATE.md; verdict in plans/PR_ROAST_2026_12_17.md §10): the runner's severity was `error`
+# where the repository has 0 findings, so it is `warning` now (15 measured), the `SC2046` at
+# generate-agents.sh:43 is quoted, and the fixture pins the threshold by answering by severity.
+# 14 warnings remain in 5 release/GOAP scripts, recorded with the per-file breakdown and not
+# gated, because each needs its own fixture-aware sweep. `.claude/skills` was removed on the
+# owner's instruction; both the hook and validate.sh guard on its existence, so no gate changed.
+# #1070 is still owner-only (revoke the legacy crates.io token).
 # Last session note 2026-12-17 (sixth): the queue stays empty. The duplicate `csm` binary targets
 # recorded in the previous note were fixed (`unify_cli_dispatcher_0110` in GOAP_STATE.md; ADR-0110;
 # verdict in plans/PR_ROAST_2026_12_17.md §9): one dispatcher in `src/cli/entry.rs`, two shims, and
