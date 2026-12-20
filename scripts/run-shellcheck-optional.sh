@@ -16,4 +16,10 @@ if (($# == 0)); then
     exit 2
 fi
 
-shellcheck --severity=error "$@"
+# `--severity=error` made this gate unable to fire: measured 2026-12-18, the whole
+# `scripts/*.sh` + `.githooks/pre-commit` set has 0 findings at error severity and 15 at
+# warning severity, so an enabled ShellCheck always passed while a real `SC2046` sat unfixed in
+# the agent-mirror generator. Warnings are the class the shell-script-quality bar names
+# ("passes with no warnings"), so they are what this checks. The script is named in the
+# catalog row, not here, because that column is a substring match on names.
+shellcheck --severity=warning "$@"
