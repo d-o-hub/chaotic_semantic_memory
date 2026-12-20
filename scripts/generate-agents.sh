@@ -40,7 +40,7 @@ if [[ "$CHECK_MODE" -eq 0 ]]; then
       for skill_file in "$SKILLS_DIR"/*/SKILL.md; do
         if [ -f "$skill_file" ] && [ "$skill_file" -nt "$OLDEST_AGENT" ]; then
           NEEDS_REGEN=1
-          REASON="skill $(basename $(dirname "$skill_file")) modified"
+          REASON="skill $(basename "$(dirname "$skill_file")") modified"
           break
         fi
       done
