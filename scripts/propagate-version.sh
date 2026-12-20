@@ -109,7 +109,9 @@ get_npm_version() {
 update_file() {
   local file="$1"
   local pattern="$2"
-  local replacement="$3"
+  # The third argument is a sed flag (`g` at one call site). It used to be assigned and never
+  # used, so the only global replacement in the script ran non-global — silently (SC2034).
+  local flags="${3:-}"
 
   if [[ ! -f "$file" ]]; then
     return
@@ -118,7 +120,7 @@ update_file() {
   if $DRY_RUN; then
     echo -e "  ${YELLOW}[dry-run]${NC} Would update $file"
   else
-    sed -i "$pattern" "$file"
+    sed -i "${pattern}${flags}" "$file"
     echo -e "  ${GREEN}Updated:${NC} $file"
   fi
 }
