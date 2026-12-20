@@ -17,9 +17,17 @@
 # =============================================================================
 set -euo pipefail
 
-readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-readonly REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-readonly TIMESTAMP="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+# Assigned first, marked read-only second: `readonly x=$(cmd)` masks cmd's exit status
+# (SC2155), and here that would hide a failed `cd` and leave the script operating on the wrong
+# tree. `readonly x` *before* the assignment is worse — it marks the name read-only while still
+# unset, so the assignment itself aborts the script (measured: "line 25: SCRIPT_DIR: readonly
+# variable", exit 1, on this very file).
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly SCRIPT_DIR
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+readonly REPO_ROOT
+TIMESTAMP="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+readonly TIMESTAMP
 readonly LOG_PREFIX="[release-manager]"
 
 # --- Colors & output --------------------------------------------------------

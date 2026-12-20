@@ -57,7 +57,6 @@ NC='\033[0m'
 # Counters
 UPDATED=0
 SKIPPED=0
-FAILED=0
 
 # Get version from Cargo.toml
 CARGO_VERSION=$(grep -m1 '^version = ' Cargo.toml | sed 's/version = "\(.*\)"/\1/')
