@@ -22,7 +22,11 @@ count_files() {
 # The same listing, sorted, for callers that print names instead of counting them. `ls` sorts
 # and `find` does not, so the `sort` is what keeps this a drop-in replacement.
 list_files() {
-  find "$1" -maxdepth 1 -type f -name "$2" -not -name '.*' 2>/dev/null | sort
+  # Positional parameters are named before use (SonarCloud shell:S7679), the same shape
+  # `count_files` above already has — so the two helpers read alike.
+  local dir="$1"
+  local pattern="$2"
+  find "$dir" -maxdepth 1 -type f -name "$pattern" -not -name '.*' 2>/dev/null | sort
 }
 ARCHIVE_DIR="plans/.archive"
 
@@ -88,7 +92,11 @@ cmd_status() {
   list_files "$ADR_DIR" '*.md' | head -5 | while IFS= read -r f; do
     echo "  $(basename "$f")"
   done
-  [ "$(count_files "$ADR_DIR" '*.md')" -gt 5 ] && echo "  ... and $(( $(count_files "$ADR_DIR" '*.md') - 5 )) more"
+  # `[[` rather than `[` (SonarCloud shell:S7688): the comparison is numeric and `[[` also
+  # keeps an empty read from being an "integer expression expected" error at the call site.
+  if [[ "$(count_files "$ADR_DIR" '*.md')" -gt 5 ]]; then
+    echo "  ... and $(( $(count_files "$ADR_DIR" '*.md') - 5 )) more"
+  fi
 }
 
 cmd_count() {
