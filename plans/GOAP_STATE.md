@@ -388,7 +388,23 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: shellcheck_warnings_cleared  # 2026-12-20: the 14 warnings recorded in ->
+  action_last_completed: inject_database_default_documented  # 2026-12-21: `csm inject` printed ->
+                               #   `✓ concept injected` and wrote nothing to `.agents/csm-memory/`
+                               #   `skill-memory.db`, which stayed at 41 rows with its previous mtime.
+                               #   Not a CLI defect: `inject --help` states that an absent `-d`
+                               #   falls back to git-local `.git/memory-index/csm.db`, and that store
+                               #   already held a 2026-12-04 entry, so three writes silently added rows
+                               #   to a second database the page's workflow never reads. The page
+                               #   carried `--database "$CSM_MEMORY_DB"` on all nine of its commands
+                               #   but never said the flag was load-bearing. One bullet added; the
+                               #   doc gate already covered this class because its `stats`/`get`
+                               #   assertions read the redirected database (11 cases, 0 failures
+                               #   after the edit, 33/33 pages still valid). Self-roast corrected two
+                               #   of my own claims before merge: the per-clone database pre-existed
+                               #   rather than being created, and the page has nine `--database`
+                               #   commands, not ten - the extra matches were prose. Merged d892b3f4.
+                               #   Verdict: plans/PR_ROAST_2026_12_21.md.
+                               #   Prior: shellcheck_warnings_cleared  # 2026-12-20: the 14 warnings recorded in ->
                                #   section 10 are gone - `shellcheck --severity=warning` over
                                #   `scripts/*.sh` + `.githooks/pre-commit` reports 0 and the enabled gate
                                #   exits 0 where it exited 1. Three were defects, not style:
