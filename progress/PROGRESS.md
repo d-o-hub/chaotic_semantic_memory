@@ -3626,3 +3626,26 @@ Kept both binary shims and the existing mutation threshold.
 - **Verified per script**: `sync-docs --check` (the pre-commit path) and `propagate-version
   --check` green; `plans-manager status`/`count` normal; `release-manager` banner + usage; the
   find-loop rewrite proven to yield the identical file set.
+
+## 2026-12-21 — the memory write that reported success and stored nothing
+
+`./target/debug/csm inject <id> -t "…"` printed `✓ concept injected` three times and the shared
+database never changed: `.agents/csm-memory/skill-memory.db` stayed at 41 concepts with a mtime
+from the previous session, and `grep -rl` found the id nowhere under `.agents/`.
+
+- **The CLI was right.** `inject --help` states that an absent `-d, --database` falls back to
+  git-local storage, `.git/memory-index/csm.db`. All three rows were there, next to a `2026-12-04`
+  entry (`ci-macos-runner-flake`, #1113) that predates the session — the fallback adds rows to an
+  existing per-clone store, it does not create one.
+- **The page was incomplete, not wrong.** `skill-memory-internal/SKILL.md` passed
+  `--database "$CSM_MEMORY_DB"` on all nine of its commands, but nothing said the flag was
+  load-bearing, so dropping it looked free.
+- **The gate already knew.** `scripts/test-skill-memory-doc.sh` executes every fenced bash block
+  against a redirected database and asserts `stats`/`get` against *that* database, so a page whose
+  writes bypass the flag cannot pass: 11 cases, 0 failures after the edit.
+- **Verified at row level, per the skill's own rule:** 42 concepts, the new row's vector 1280
+  bytes, and `query … --semantic-only` returns it at 0.1035 (rank 2, behind an unrelated 0.1053,
+  with the ADR-0109 low-confidence notice — wording-sensitive recall, not a regression).
+- **Two of my own claims were overstated and corrected before merge** (`bca3f97a`): the per-clone
+  database pre-existed, and the page carries nine `--database` commands, not ten (two of the
+  eleven raw matches were prose). Merged as `d892b3f4` (#1184); CI green on that head.

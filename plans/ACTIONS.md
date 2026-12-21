@@ -16,6 +16,17 @@
 > reconciliation snapshot the file. Do not re-add completed entries.
 
 ```yaml
+# Last session note 2026-12-21: the queue stays empty. `csm inject` without `--database` reports
+# `✓ concept injected` while writing to git-local `.git/memory-index/csm.db`, so three dogfooding
+# writes this session were invisible to the shared `.agents/csm-memory/skill-memory.db`
+# (`inject_database_default_documented` in GOAP_STATE.md; verdict in
+# plans/PR_ROAST_2026_12_21.md): one bullet in `skill-memory-internal/SKILL.md` now says the flag
+# is load-bearing, and the entry is written with `--database` and verified at row level (42
+# concepts; the new id scores 0.1035 by meaning at rank 2, behind an unrelated 0.1053 - ADR-0109
+# behaviour, not a defect). Mine to own: I first read the fallback as a CLI bug, and the first
+# commit's two claims were overstated; both corrected before merge (d892b3f4, #1184).
+# Worktree hygiene ran clean (`no linked worktrees`, `no orphaned checkouts`); disk was 91% with
+# 44G free, watched but not acted on. #1070 is still owner-only (revoke the legacy crates.io token).
 # Last session note 2026-12-20: the queue stays empty. The 14 ShellCheck warnings recorded on
 # 2026-12-18 are fixed (`shellcheck_warnings_cleared` in GOAP_STATE.md; §11 of the roast): the set
 # is clean at `--severity=warning` and the enabled gate exits 0. Three were real defects — a sed
