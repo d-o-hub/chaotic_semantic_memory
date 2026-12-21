@@ -388,7 +388,27 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: shellcheck_gate_can_fire  # 2026-12-18: the opt-in ShellCheck gate ->
+  action_last_completed: shellcheck_warnings_cleared  # 2026-12-20: the 14 warnings recorded in ->
+                               #   section 10 are gone - `shellcheck --severity=warning` over
+                               #   `scripts/*.sh` + `.githooks/pre-commit` reports 0 and the enabled gate
+                               #   exits 0 where it exited 1. Three were defects, not style:
+                               #   `propagate-version.sh`'s `update_file` assigned `$3` and never used it,
+                               #   while the README call site passes "g", so a global sed ran non-global
+                               #   (demonstrated: before, only the first of two occurrences on a line
+                               #   changed); `pre-release-validate.sh`'s `2>&1 > /dev/null` could not
+                               #   silence stderr and now says `> /dev/null`; `sync-docs.sh` kept a
+                               #   `FAILED` counter nothing read. Ten SC2155 splits plus one quoted
+                               #   `[ "$(ls ...)" -gt 5 ]`, and `for file in $(find ...)` became a
+                               #   `while read` over process substitution so LOC_FAILED still
+                               #   accumulates. One self-inflicted defect caught by RUNNING the script:
+                               #   `readonly X` before assignment aborts under set -e ("line 25:
+                               #   SCRIPT_DIR: readonly variable"); assign first, mark second, and the
+                               #   file now says so. Verified per script (sync-docs --check and
+                               #   propagate-version --check green, plans-manager status/count, the loop
+                               #   rewrite proven identical). ShellCheck stays opt-in: making it
+                               #   required needs a ci.yml install step and is a policy call.
+                               #   Verdict: plans/PR_ROAST_2026_12_17.md section 11.
+                               #   Prior: shellcheck_gate_can_fire  # 2026-12-18: the opt-in ShellCheck gate ->
                                #   `run-shellcheck-optional.sh` ran `shellcheck --severity=error`, and the
                                #   whole `scripts/*.sh` + `.githooks/pre-commit` set has 0 findings at
                                #   that severity versus 15 at `warning`: every finding here is a warning,

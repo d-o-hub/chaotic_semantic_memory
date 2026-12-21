@@ -126,8 +126,10 @@ fi
 
 # 3.4 Associate command (inject source first)
 echo "Testing: csm associate source-concept target-concept --strength 0.8"
-$CSM inject source-concept --database "${TEST_DB}" 2>&1 > /dev/null
-$CSM inject target-concept --database "${TEST_DB}" 2>&1 > /dev/null
+# `2>&1 > /dev/null` only silenced stdout and left stderr on the terminal, which is the
+# same as omitting `2>&1`; saying just that is what the reader needs (SC2069).
+$CSM inject source-concept --database "${TEST_DB}" > /dev/null
+$CSM inject target-concept --database "${TEST_DB}" > /dev/null
 if $CSM associate source-concept target-concept --strength 0.8 --database "${TEST_DB}" 2>&1 | grep -qE "(association|created)"; then
     pass "csm associate works"
 else
@@ -203,7 +205,10 @@ fi
 section "5. LOC Policy (<= 500 lines per file)"
 
 LOC_FAILED=0
-for file in $(find src -name '*.rs'); do
+# `for file in $(find ...)` splits on whitespace, so a path with a space becomes two
+# iterations of a file that does not exist (SC2044). Process substitution keeps the loop in
+# this shell, so LOC_FAILED still accumulates where it is read.
+while IFS= read -r file; do
     loc=$(wc -l < "${file}")
     if [ "${loc}" -gt 500 ]; then
         fail "${file} has ${loc} lines (max 500)"
@@ -211,7 +216,7 @@ for file in $(find src -name '*.rs'); do
     else
         pass "${file} (${loc} LOC)"
     fi
-done
+done < <(find src -name '*.rs')
 
 if [ "${LOC_FAILED}" -eq 0 ]; then
     pass "All source files under 500 LOC"

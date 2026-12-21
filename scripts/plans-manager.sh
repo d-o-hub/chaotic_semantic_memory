@@ -8,6 +8,26 @@ set -e
 PLANS_DIR="plans"
 PROGRESS_DIR="progress"
 ADR_DIR="plans/adr"
+
+# Count files by glob without piping `ls`. `ls | wc -l` miscounts a name containing a newline
+# and is ShellCheck SC2012 (info) — invisible to this repository's own gate, which stops at
+# warning severity, but still counted by Codacy on any line a diff moves. `-not -name '.*'`
+# keeps the previous glob semantics, where `*` never matched a dotfile.
+count_files() {
+  local dir="$1"
+  local pattern="$2"
+  find "$dir" -maxdepth 1 -type f -name "$pattern" -not -name '.*' 2>/dev/null | wc -l
+}
+
+# The same listing, sorted, for callers that print names instead of counting them. `ls` sorts
+# and `find` does not, so the `sort` is what keeps this a drop-in replacement.
+list_files() {
+  # Positional parameters are named before use (SonarCloud shell:S7679), the same shape
+  # `count_files` above already has — so the two helpers read alike.
+  local dir="$1"
+  local pattern="$2"
+  find "$dir" -maxdepth 1 -type f -name "$pattern" -not -name '.*' 2>/dev/null | sort
+}
 ARCHIVE_DIR="plans/.archive"
 
 # Colors for output
@@ -68,11 +88,15 @@ cmd_status() {
     [ -f "$f" ] && echo "  $(basename "$f"): $(wc -l < "$f") lines"
   done
   
-  echo -e "\n${GREEN}plans/adr/${NC} ($(ls "$ADR_DIR"/*.md 2>/dev/null | wc -l) ADRs)"
-  ls "$ADR_DIR"/*.md 2>/dev/null | head -5 | while read f; do
+  echo -e "\n${GREEN}plans/adr/${NC} ($(count_files "$ADR_DIR" '*.md') ADRs)"
+  list_files "$ADR_DIR" '*.md' | head -5 | while IFS= read -r f; do
     echo "  $(basename "$f")"
   done
-  [ $(ls "$ADR_DIR"/*.md 2>/dev/null | wc -l) -gt 5 ] && echo "  ... and $(($(ls "$ADR_DIR"/*.md 2>/dev/null | wc -l) - 5)) more"
+  # `[[` rather than `[` (SonarCloud shell:S7688): the comparison is numeric and `[[` also
+  # keeps an empty read from being an "integer expression expected" error at the call site.
+  if [[ "$(count_files "$ADR_DIR" '*.md')" -gt 5 ]]; then
+    echo "  ... and $(( $(count_files "$ADR_DIR" '*.md') - 5 )) more"
+  fi
 }
 
 cmd_count() {
@@ -89,7 +113,7 @@ cmd_count() {
   echo "  Total states: $(grep -c ": true" "$PLANS_DIR/GOAP_STATE.md" 2>/dev/null || echo 0)"
   echo "  False states: $(grep -c ": false" "$PLANS_DIR/GOAP_STATE.md" 2>/dev/null || echo 0)"
   
-  echo -e "\n${GREEN}ADR count:${NC} $(ls "$ADR_DIR"/*.md 2>/dev/null | wc -l)"
+  echo -e "\n${GREEN}ADR count:${NC} $(count_files "$ADR_DIR" '*.md')"
   
   echo -e "\n${GREEN}Progress files:${NC}"
   echo "  LEARNINGS.md: $(grep -c "^## " "$PROGRESS_DIR/LEARNINGS.md" 2>/dev/null || echo 0) entries"
@@ -110,7 +134,10 @@ cmd_truncate() {
     return 1
   fi
   
-  local lines=$(wc -l < "$file")
+  # Split from the declaration on purpose: `local x=$(cmd)` masks cmd's exit status
+  # (ShellCheck SC2155), and a truncated file here would read as an empty plan.
+  local lines
+  lines=$(wc -l < "$file")
   
   if [ "$lines" -le "$max_lines" ]; then
     log_info "File $file has $lines lines, within limit of $max_lines"
@@ -147,7 +174,8 @@ cmd_truncate() {
 
 cmd_archive() {
   local type="$1"
-  local timestamp=$(date +%Y%m%d-%H%M%S)
+  local timestamp
+  timestamp=$(date +%Y%m%d-%H%M%S)
   
   case "$type" in
     completed)
@@ -167,10 +195,17 @@ cmd_archive() {
       
     adr)
       log_info "Archiving old ADRs (keeping 10 most recent)..."
-      local adr_count=$(ls "$ADR_DIR"/*.md 2>/dev/null | wc -l)
+      local adr_count
+      adr_count=$(count_files "$ADR_DIR" '*.md')
       if [ "$adr_count" -gt 10 ]; then
         local to_archive=$((adr_count - 10))
-        ls -t "$ADR_DIR"/*.md | tail -n "$to_archive" | while read f; do
+        # The N *oldest* ADRs. `ls -t` lists newest first and `tail` kept the end, so the
+        # original was "oldest N"; `find -printf` + `sort -n` lists oldest first, so `head`
+        # says the same thing without `ls` (SC2012) and `IFS= read -r` keeps names intact
+        # (SC2162). Both pipelines were measured against each other on a scratch directory.
+        find "$ADR_DIR" -maxdepth 1 -type f -name '*.md' -not -name '.*' \
+          -printf '%T@\t%p\n' 2>/dev/null | sort -n | cut -f2- | head -n "$to_archive" \
+          | while IFS= read -r f; do
           mv "$f" "$ARCHIVE_DIR/"
           log_info "Archived: $(basename "$f")"
         done
@@ -208,7 +243,7 @@ cmd_clean() {
     # Check for similar names (e.g., 0031-async-lock-safety.md and ADR-0031-...)
     base_num=$(echo "$f" | grep -oE "^[0-9]+" | head -1)
     if [ -n "$base_num" ]; then
-      similar=$(ls "${base_num}"-*.md 2>/dev/null | wc -l)
+      similar=$(count_files . "${base_num}-*.md")
       if [ "$similar" -gt 1 ]; then
         log_warn "Duplicate ADR series found: ${base_num}*"
       fi
@@ -230,8 +265,10 @@ cmd_sync() {
   log_info "Syncing GOAP_STATE with ACTIONS.md..."
   
   # Count complete/pending in ACTIONS.md
-  local complete_count=$(grep -c "status: complete" "$PLANS_DIR/ACTIONS.md" 2>/dev/null || echo 0)
-  local pending_count=$(grep -c "status: pending" "$PLANS_DIR/ACTIONS.md" 2>/dev/null || echo 0)
+  local complete_count
+  complete_count=$(grep -c "status: complete" "$PLANS_DIR/ACTIONS.md" 2>/dev/null || echo 0)
+  local pending_count
+  pending_count=$(grep -c "status: pending" "$PLANS_DIR/ACTIONS.md" 2>/dev/null || echo 0)
   
   log_info "ACTIONS.md: $complete_count complete, $pending_count pending"
   
@@ -254,7 +291,7 @@ cmd_validate() {
   # Check ADRs are numbered
   for f in "$ADR_DIR"/*.md; do
     [ -f "$f" ] || continue
-    if ! echo "$(basename "$f")" | grep -qE "^[0-9]+-"; then
+    if ! basename "$f" | grep -qE "^[0-9]+-"; then
       log_warn "ADR not numbered: $(basename "$f")"
     fi
   done
