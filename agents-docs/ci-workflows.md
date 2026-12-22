@@ -25,6 +25,23 @@ not a workflow of its own.
 | `pre-release-gate.yml` | `workflow_run` on CI completion | The drain/refusal gate: refuses to release while unlabelled PRs are open; bounded wait, no `--auto` double-trigger. See the 2026-11-25 roast record and `github-ci-guardrails` skill. |
 | `ci-auto-retry.yml` | `workflow_run` on CI completion (`main`) | Reruns a failed main-push CI run's jobs **only** when every non-success job is a cancelled `Build CLI (macos-*)` (the hosted-macOS runner-acquisition flake, actions/runner#4833: a queued hosted job is given up on after ~15 min with `steps: []`; queue time is not `timeout-minutes`) and no job carries `run_attempt > 1`. One retry per run id; a second flake stays red for a human. Decision: `scripts/ci-auto-retry-macos.sh` (fixture `scripts/test-ci-auto-retry-macos.sh`). |
 
+## Which jobs a change buys
+
+`detect-changes` classifies every changed path, and a job runs unless **every**
+path is proven irrelevant to it — unknown, empty or unresolvable change sets
+select everything rather than risk a skipped gate. Two consequences are worth
+knowing before reading a long check list as evidence:
+
+- **`**/Cargo.lock` is a shared build input**, so any lockfile change runs the
+  specialized jobs — deliberately (issue #992: over-running costs minutes, a
+  skipped gate costs a regression).
+- **A separate cargo workspace is the one declared carve-out**
+  (`SEPARATE_WORKSPACE_PATHS`, #1187): `fuzz/Cargo.toml` declares its own
+  `[workspace]` and `fuzz/` is not a root member, so `fuzz/**` selects
+  `fuzz-build` alone. Before it, a two-line `fuzz/Cargo.lock` bump bought 34-41
+  check runs — five `Build CLI` builds, `miri`, nine `Test Workspace Crates`,
+  `test` at 25m14s — none of which compiles that workspace.
+
 ## Required merge contexts — and the one that is not in this tree
 
 The branch ruleset gates merges on: `lint`, `test`, `mutation-test`,
