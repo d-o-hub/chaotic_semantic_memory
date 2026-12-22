@@ -388,7 +388,27 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: inject_database_default_documented  # 2026-12-21: `csm inject` printed ->
+  action_last_completed: roast_and_merge_dependabot_bumps  # 2026-12-22: the tracker held 4 open ->
+                               #   items - three PRs (dependabot lockfile bumps inside `fuzz/`, a
+                               #   separate workspace) and one issue (#1070, owner-only: its closing
+                               #   criterion is a further tagged release publishing 9/9 crates through
+                               #   OIDC, and `[Unreleased]` is empty). Roasted with a re-resolution
+                               #   probe (`cargo metadata --locked --offline` after restoring a
+                               #   selector) rather than a reading: #1178's `syn 2.0.119 -> 3.0.10`
+                               #   inside `tracing-attributes 0.1.32` is REQUIRED (restoring syn 2 makes
+                               #   cargo refuse the lock), while #1179's four `windows-sys` downgrades
+                               #   (`errno`, `nu-ansi-term`, `rustix`, `tempfile`) are churn (the same
+                               #   probe resolves with 0.61.2 restored) and were dropped in `7d387bf8`,
+                               #   which also merges main so the PR diff is the three bump lines.
+                               #   `**/Cargo.lock` is a `SHARED_BUILD_INPUTS` path, so each bump ran the
+                               #   full 34-job matrix by design (#992); `test` alone was 25m14s.
+                               #   Merged 22c9a371 (#1180, by the owner, with `Build CLI (macos-x64)`
+                               #   cancelled at 12:57 after 28 minutes queued - the #1113 acquisition
+                               #   flake, auto-retry run 51063164706), d372fb84 (#1178, all six required
+                               #   contexts green, two macOS builds still queued - the one deviation,
+                               #   recorded in §7 of the roast), and #1179 on 7d387bf8. Verdict:
+                               #   plans/PR_ROAST_2026_12_22.md; learnings in progress/LEARNINGS.md.
+                               #   Prior: inject_database_default_documented  # 2026-12-21: `csm inject` printed ->
                                #   `✓ concept injected` and wrote nothing to `.agents/csm-memory/`
                                #   `skill-memory.db`, which stayed at 41 rows with its previous mtime.
                                #   Not a CLI defect: `inject --help` states that an absent `-d`

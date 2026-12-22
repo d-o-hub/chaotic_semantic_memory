@@ -3649,3 +3649,42 @@ from the previous session, and `grep -rl` found the id nowhere under `.agents/`.
 - **Two of my own claims were overstated and corrected before merge** (`bca3f97a`): the per-clone
   database pre-existed, and the page carries nine `--database` commands, not ten (two of the
   eleven raw matches were prose). Merged as `d892b3f4` (#1184); CI green on that head.
+
+## 2026-12-22 — three lockfile PRs, one open issue, and a bot that re-pinned strangers
+
+Session start: `origin/main` `e725ce8b`, queue empty, **4 open tracker items — 3 PRs and 1
+issue**, all three PRs dependabot bumps inside `fuzz/` (a separate workspace with its own lock).
+
+**Roast before merge, with measurements** (`plans/PR_ROAST_2026_12_22.md`):
+
+- **#1178 `tracing 0.1.44 → 0.1.45`** also moved `tracing-attributes 0.1.31 → 0.1.32` and that
+  package's `syn 2.0.119 → 3.0.10` — a major transitive hop hidden in a patch-level bot PR.
+  Restoring `syn 2.0.119` and re-running `cargo metadata --locked --offline` made cargo answer
+  `the lock file needs to be updated`, so the hop is required by the crate, not churn.
+- **#1179 `tracing-subscriber 0.3.23 → 0.3.24`** carried four unrelated `windows-sys` downgrades
+  (`errno`, `nu-ansi-term`, `rustix`, `tempfile`, 0.61.2 → 0.52.0/0.59.0). The same probe
+  *resolved* with 0.61.2 restored, so those lines were optional churn. Dropped in `7d387bf8`,
+  which also merges `main` so the PR diff is the three bump lines and nothing else.
+- The two probes are each other's control: one command, two answers, so "required" and
+  "optional" are measurements rather than readings of the title.
+- `crates/csm-ci-selection/src/policy.rs` lists `**/Cargo.lock` in `SHARED_BUILD_INPUTS`, so each
+  of these two-line diffs ran the full 34-job matrix by design (issue #992) — 25m14s in `test`
+  alone on #1180, budgeted rather than complained about.
+
+**Merges:** `22c9a371` (#1180, merged by the owner at 12:38:37 while its own run had lost
+`Build CLI (macos-x64)` to the runner-acquisition flake — `QUEUED` 12:28:48, `CANCELLED` 12:57
+with `steps: []`), then `d372fb84` (#1178, 14:08:02, all six required contexts green on head
+`c5032dfb`), then #1179 on head `7d387bf8`. #1178's own merge is recorded as a deviation in §7 of
+the roast: required-context-green with two macOS builds still queued is not all-34-green.
+
+**#1070 is the only open issue and no PR can close it.** `gh secret list` shows no
+`CARGO_REGISTRY_TOKEN` row (deleted 2026-12-11), both GOAP flags are already `true`, and the
+closing criterion is *a further tagged release publishing 9/9 crates through OIDC* — a release
+cut, not a diff. `CHANGELOG.md`'s `[Unreleased]` is empty, so there is nothing to publish yet.
+The issue's parting note about `NPM_TOKEN` resolves to **no follow-up issue needed**: `npm` still
+authenticates with `NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}` at `release.yml:856` and `:934`,
+so that secret is load-bearing, not a leftover like the crates.io one.
+
+Gates: `check-adr-parity.sh` ok (registry 108, disk 107), LOC max 500, `check-goap-queue-issues.sh`
+reconciled (0 actions, 0 tracked issues), `worktree-hygiene.sh` clean (no linked worktrees, no
+orphans, 163G free).
