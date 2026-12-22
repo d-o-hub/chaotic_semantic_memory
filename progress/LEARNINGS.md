@@ -1865,3 +1865,43 @@ and each shard's missed.txt even when all shard jobs pass. Run 50284350579 caugh
   or use the --head flag"* even though `git ls-remote` showed the branch already on the remote; the
   upstream was resolvable a moment later and the retry created the PR. Pass
   `--head <owner>:<branch>` to make PR creation independent of local upstream state.
+
+## 2026-12-22 — the diff is three lines; the audit is the whole lockfile
+
+- **A dependency selector can hide a major hop, and the probe that settles it is "restore it and
+  re-resolve" (2026-12-22, #1178):** `chore(deps): bump tracing 0.1.44 → 0.1.45` also moved
+  `tracing-attributes 0.1.31 → 0.1.32` and that package's `syn 2.0.119 → 3.0.10` — a semver-major
+  transitive hop inside a patch-level bot PR, exactly the shape the `/fuzz` dependabot ecosystem
+  ignores for direct dependencies. Required or churn is a measurement, not a reading: restore
+  `syn 2.0.119` and run `cargo metadata --locked --offline --manifest-path fuzz/Cargo.toml`; cargo
+  answered `the lock file … needs to be updated but --locked was passed`, so `^3` is a real
+  requirement of `tracing-attributes 0.1.32`. The *same* command on #1179's four `windows-sys`
+  re-pins resolved cleanly (failing only on the offline download of the new crate), which is what
+  makes the pair a control rather than two guesses: one probe that can answer "no" is worth more
+  than two that agree with the story the title already told.
+- **A lockfile hunk can re-pin packages the title never mentions, and a downgrade is the tell
+  (2026-12-22, #1179):** `tracing-subscriber 0.3.23 → 0.3.24` arrived with `windows-sys 0.61.2 →
+  0.52.0/0.59.0` for `errno`, `nu-ansi-term`, `rustix` and `tempfile`. Nothing about a
+  tracing-subscriber bump requires downgrading four Windows-only selectors; the merged diff should
+  carry the bump only. Impact was nil on every target this repo builds (the fuzz workspace is
+  built on `ubuntu-latest`), which is precisely why it survives every gate: noise that cannot fail
+  a check still costs the reviewer an audit. Read the whole `Cargo.lock` delta, not the package the
+  title names.
+- **`**/Cargo.lock` is a shared build input, so a two-line lock bump pays the full matrix
+  (2026-12-22):** `crates/csm-ci-selection/src/policy.rs` lists `**/Cargo.lock` in
+  `SHARED_BUILD_INPUTS`, so all 34 jobs run for a `fuzz/`-only lockfile change — deliberately
+  (issue #992: over-running costs minutes, a skipped gate costs a regression). Measured on #1180:
+  `test` 12:03:33 → 12:28:47 (25m14s) and `Build CLI (linux-x64)` 1m31s, for a diff of two lines
+  in a workspace no CLI job compiles. Budget half an hour per dependabot merge, and do not read the
+  matrix as evidence the lockfile needed all of it.
+- **A required context can sit pending long after its work is done, and "pending" is not "failing"
+  (2026-12-22, #1180):** `test` finished `Run tests: completed success` and stayed `IN_PROGRESS`
+  inside `Post Cache cargo` for the remaining minutes of its 25-minute job, while `Build CLI
+  (macos-x64)` sat `QUEUED` from 12:28:48 and was **`CANCELLED` at ~12:57 with `steps: []`** — 28
+  minutes of runner acquisition that never completed, the flake #1113/#1114 already documents, and
+  the run's conclusion is `failure` even though 33 of 34 jobs are green. `ci-auto-retry` covers PR
+  heads in this repository and fired at `12:57:10` (run 51063164706) to rerun the failed job, so
+  the correct move is to wait for the retry rather than to red the lockfile. Read `gh run view
+  --json jobs` per-job `steps` before calling a job stuck, and never merge on a partial read to
+  save the wait: the run's wall clock is dominated by tails that have nothing to do with the
+  tested code.

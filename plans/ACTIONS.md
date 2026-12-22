@@ -16,6 +16,22 @@
 > reconciliation snapshot the file. Do not re-add completed entries.
 
 ```yaml
+# Last session note 2026-12-22: the queue stays empty, and the tracker held no implementable issue.
+# `gh api 'repos/…/issues?state=open'` returned 4 items: three of them are the open PRs, so exactly
+# one issue (#1070) is open, and its closing criterion is *a further tagged release publishing 9/9
+# crates through OIDC* — a release cut, not a diff (`CHANGELOG.md` `[Unreleased]` is empty, so there
+# is nothing to publish yet). The three open PRs were dependabot lockfile bumps inside `fuzz/`;
+# roasted with a re-resolution probe and merged in order (`roast_and_merge_dependabot_bumps` in
+# GOAP_STATE.md; verdict in plans/PR_ROAST_2026_12_22.md). Two findings worth carrying: the
+# #1178 `syn 2.0.119 -> 3.0.10` hop inside a `chore(deps)` patch bump is *required* (restoring it
+# makes `cargo metadata --locked` refuse the lock), while #1179's four `windows-sys` downgrades are
+# churn (the same probe resolves with 0.61.2 restored) and were dropped in `7d387bf8`. #1180 was
+# merged by the owner while its own run had lost `Build CLI (macos-x64)` to the runner-acquisition
+# flake (#1113); #1178 followed with every required context green and the same two macOS jobs
+# queued — recorded as a deviation in §7 of the roast, not smoothed over. #1070's parting note about
+# `NPM_TOKEN` resolves to "no follow-up issue": `release.yml:856`/`:934` still authenticate npm with
+# that secret, so it is load-bearing, unlike the crates.io token the owner revoked on 2026-12-11.
+# Worktree hygiene clean; ADR parity 108/107; `check-goap-queue-issues.sh` reconciled at 0 actions.
 # Last session note 2026-12-21: the queue stays empty. `csm inject` without `--database` reports
 # `✓ concept injected` while writing to git-local `.git/memory-index/csm.db`, so three dogfooding
 # writes this session were invisible to the shared `.agents/csm-memory/skill-memory.db`
