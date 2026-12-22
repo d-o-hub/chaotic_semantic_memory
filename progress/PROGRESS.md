@@ -3674,7 +3674,8 @@ issue**, all three PRs dependabot bumps inside `fuzz/` (a separate workspace wit
 **Merges:** `22c9a371` (#1180, merged by the owner at 12:38:37 while its own run had lost
 `Build CLI (macos-x64)` to the runner-acquisition flake — `QUEUED` 12:28:48, `CANCELLED` 12:57
 with `steps: []`), then `d372fb84` (#1178, 14:08:02, all six required contexts green on head
-`c5032dfb`), then #1179 on head `7d387bf8`. #1178's own merge is recorded as a deviation in §7 of
+`c5032dfb`), then `2d8a7d04` (#1179 at 15:10:20, head `7d387bf8`, 38/38 jobs green, the only
+all-green merge of the three). #1178's own merge is recorded as a deviation in §7 of
 the roast: required-context-green with two macOS builds still queued is not all-34-green.
 
 **#1070 is the only open issue and no PR can close it.** `gh secret list` shows no
