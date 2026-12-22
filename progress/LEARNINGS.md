@@ -1905,3 +1905,26 @@ and each shard's missed.txt even when all shard jobs pass. Run 50284350579 caugh
   --json jobs` per-job `steps` before calling a job stuck, and never merge on a partial read to
   save the wait: the run's wall clock is dominated by tails that have nothing to do with the
   tested code.
+
+## 2026-12-22 — a workspace boundary is a manifest fact, not a path fact
+
+- **A recursive glob cannot see a `[workspace]` boundary, so it over-selects (2026-12-22, #1187):**
+  `fuzz/Cargo.toml` declares its own `[workspace]` and `fuzz/` is not a root member, yet
+  `**/Cargo.lock` in `SHARED_BUILD_INPUTS` matched `fuzz/Cargo.lock`, so a two-line bot bump selected
+  34-41 check runs (five `Build CLI` builds, `miri`, nine `Test Workspace Crates`, `test` at 25m14s)
+  and none of them could compile or observe the fuzz workspace. The conservative direction is right
+  for a *shared* input and wrong for a *separate* one: check the manifest that declares the
+  boundary before widening a path rule, and keep the exclusion narrow enough that a job's own claim
+  still matches (`SEPARATE_WORKSPACE_PATHS` vetoes shared inputs only — the `fuzz` job keeps `fuzz/**`).
+- **A selector's cost shows up as wall clock, not as a failing check (2026-12-22, #1187):** nothing was
+  red in the 34-job matrix; it was *correct* and 40 minutes long, twice per PR plus a `main` rerun
+  after each merge. Triage the matrix against the diff it is testing — one job could observe the
+  change, 33 could not — and treat a `policy.rs` glob as code whose blast radius is runner hours.
+- **`scope-enum` is checked before the push, not after the red (2026-12-22, #1188):** `ci(selection): …`
+  reads like the obvious scope for a change to `crates/csm-ci-selection`, and commitlint answered
+  `scope must be one of [...]` on the PR's first head — `selection` is not in
+  `commitlint.config.cjs`'s enum, `ci` is. The rubric already said to check the enum; what made it
+  easy to skip is that the *crate* name is a plausible scope and the local `git commit` hook never
+  runs commitlint. Run `npx commitlint --from origin/main --to HEAD` before the push (it takes
+  seconds and caught the same message locally), or add the scope to the enum deliberately — a
+  scopeless `ci: …` is valid, and renaming the scope afterwards costs a forced push.

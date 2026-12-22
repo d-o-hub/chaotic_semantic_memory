@@ -32,6 +32,17 @@
 # `NPM_TOKEN` resolves to "no follow-up issue": `release.yml:856`/`:934` still authenticate npm with
 # that secret, so it is load-bearing, unlike the crates.io token the owner revoked on 2026-12-11.
 # Worktree hygiene clean; ADR parity 108/107; `check-goap-queue-issues.sh` reconciled at 0 actions.
+# Same session, follow-up (#1187, `fuzz_workspace_not_a_shared_input_1187`): the roast explained the
+# wall clock. `fuzz/Cargo.toml` declares a bare `[workspace]` and `fuzz` is not a root member, but the
+# selector's `**/Cargo.lock` shared-input glob and `rust_src`'s own `**/*.rs` matched it anyway, so a
+# two-line bot lockfile bump bought 34-41 check runs (five `Build CLI`, `miri`, nine `Test Workspace
+# Crates`, `test` 25m14s) that cannot compile the fuzz workspace. `SEPARATE_WORKSPACE_PATHS` now vetoes
+# shared-input selection for a declared separate workspace without touching a job's own patterns, and
+# `rust_src` excludes `fuzz/**` explicitly; `fuzz/Cargo.lock` selects `fuzz` alone while root
+# `Cargo.lock` and `src/lib.rs` stay pinned as controls. Expected effect: ~40 min of matrix and a
+# ~30 min `main` push run per bump become ~7 minutes, i.e. the three weekly `/fuzz` PRs stop costing
+# ~2 h of runner time. `policy.rs` crossed 400 LOC during the change, so `JOBS` moved to
+# `policy/jobs.rs` instead of trimming the per-job rationale.
 # Last session note 2026-12-21: the queue stays empty. `csm inject` without `--database` reports
 # `✓ concept injected` while writing to git-local `.git/memory-index/csm.db`, so three dogfooding
 # writes this session were invisible to the shared `.agents/csm-memory/skill-memory.db`

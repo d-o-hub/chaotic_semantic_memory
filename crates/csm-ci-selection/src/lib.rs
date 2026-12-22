@@ -30,9 +30,13 @@
 //! specialized job compiles workspace crates (the root crate and its
 //! dependencies, or `csm-duckdb`/`csm-wasm` and theirs), and a path alone
 //! cannot prove a crate is unrelated. So any Rust, manifest, lockfile,
-//! build-script, toolchain or CI-workflow change selects the specialized jobs;
-//! the selection's value is that a docs-only or tooling-only pull request skips
-//! them entirely, and that the decision has one owner, tests and reasons.
+//! build-script, toolchain or CI-workflow change selects the specialized jobs,
+//! with one carve-out: a path in a *separate* workspace
+//! ([`policy::SEPARATE_WORKSPACE_PATHS`], today `fuzz/**`) selects only that
+//! workspace's job, because a manifest declares that boundary rather than a
+//! path. The selection's value is that a docs-only, tooling-only or
+//! separate-workspace pull request skips the rest, and that the decision has
+//! one owner, tests and reasons.
 //!
 //! Consumed by `.github/workflows/ci.yml` through the `csm-ci-select` binary:
 //!
@@ -54,7 +58,7 @@ pub use changed::{
 };
 pub use policy::{
     JOBS, Job, JobMatch, JobSpec, NON_BUILD_PATHS, PathPattern, Policy, PolicyError,
-    SHARED_BUILD_INPUTS, TrunkPolicy,
+    SEPARATE_WORKSPACE_PATHS, SHARED_BUILD_INPUTS, TrunkPolicy,
 };
 pub use selection::{
     ALL_JOBS_REASON, FAIL_CLOSED_REASON, Mode, NO_CHANGE_INFORMATION_REASON, NO_MATCH_REASON,

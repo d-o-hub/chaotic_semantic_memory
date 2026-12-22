@@ -3689,3 +3689,30 @@ so that secret is load-bearing, not a leftover like the crates.io one.
 Gates: `check-adr-parity.sh` ok (registry 108, disk 107), LOC max 500, `check-goap-queue-issues.sh`
 reconciled (0 actions, 0 tracked issues), `worktree-hygiene.sh` clean (no linked worktrees, no
 orphans, 163G free).
+
+## 2026-12-22 — a two-line lockfile bump that bought 34 CI jobs
+
+The roast in the section above did not just merge the three dependabot bumps, it explained why each
+took ~40 minutes. `fuzz/Cargo.toml:20` declares a bare `[workspace]` and `fuzz` is not a member of
+the root workspace, but `crates/csm-ci-selection/src/policy.rs` matched it anyway: `**/Cargo.lock`
+sits in `SHARED_BUILD_INPUTS`, and `rust_src` lists `**/Cargo.lock` **and** `**/*.rs` itself. So
+`fuzz/Cargo.lock` selected 34-41 check runs — five `Build CLI` builds, `miri`, nine `Test Workspace
+Crates` jobs, `duckdb`, `wasm`, `mcp` — none of which compiles the fuzz workspace or can observe its
+lockfile. Measured on #1180: `test` 12:03:33 → 12:28:47 (25m14s); on #1179: 41 checks.
+
+- **Fix**: `SEPARATE_WORKSPACE_PATHS = &["fuzz/**"]` (#1187). A path from a declared separate
+  workspace may not select a job *through* a shared input; a job's own patterns still match it, so
+  `fuzz-build` keeps `fuzz/**` and still runs for any root build input. `rust_src` names the same
+  exclusion because it lists the globs itself rather than opting into shared inputs.
+- **Why this narrows a deliberately conservative rule**: the contract in `lib.rs` says a job is
+  skipped only when every changed path is *proven* irrelevant, and a manifest-declared `[workspace]`
+  is that proof — unlike a path, which is why `SHARED_BUILD_INPUTS` stays broad everywhere else.
+- **Both directions pinned**: `fuzz/Cargo.lock`, `fuzz/Cargo.toml` and `fuzz/fuzz_targets/*.rs` select
+  `["fuzz"]`; the controls assert root `Cargo.lock` still selects every job except `mutation`, root
+  `src/lib.rs` still selects all seven, and `rust_src` still matches `src/lib.rs` after excluding
+  `fuzz/**`. `printf 'fuzz/Cargo.lock\0' | csm-ci-select --paths0 -` prints `fuzz=true` and six
+  `false`s, where it printed seven `true`s before.
+- **Structural cost paid rather than deferred**: `policy.rs` crossed 400 LOC on the way, so the job
+  table moved to `policy/jobs.rs` (408 + 97) instead of trimming per-job rationale the tests read.
+- Expected effect: a `/fuzz` bump goes from ~40 minutes of matrix plus a ~30-minute `main` push run to
+  ~7 minutes, and the three weekly dependabot PRs stop costing ~2 hours of runner time.

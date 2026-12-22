@@ -13,6 +13,13 @@
 //! an unclassified path selects every job — a new top-level directory must not
 //! become a silent skip.
 //!
+//! One carve-out narrows the shared inputs: [`SEPARATE_WORKSPACE_PATHS`] names
+//! paths that belong to a *different* cargo workspace (today `fuzz/**`), and
+//! those never select a job through a shared input. The boundary is declared by
+//! a manifest — `fuzz/Cargo.toml` carries its own `[workspace]` — not guessed
+//! from a path, which is why it may narrow a rule that is otherwise deliberately
+//! conservative.
+//!
 //! The exclusions are per job and apply after inclusion: a path that matches an
 //! include but also an exclude does not select that job, and does not veto other
 //! paths that did match.
@@ -152,6 +159,8 @@ pub struct JobSpec<'a> {
 /// graph, and the root crate is a dependency of most of them), so these select
 /// every specialized job. This is the conservative direction issue #992 asked
 /// for: over-running a job costs minutes, a skipped gate costs a regression.
+/// [`SEPARATE_WORKSPACE_PATHS`] removes the one case where the workspace boundary
+/// is declared rather than inferred.
 pub const SHARED_BUILD_INPUTS: &[&str] = &[
     "**/*.rs",
     "**/Cargo.toml",
@@ -163,6 +172,22 @@ pub const SHARED_BUILD_INPUTS: &[&str] = &[
     "flake.nix",
     "flake.lock",
 ];
+
+/// Paths belonging to a **separate cargo workspace**, which can never be a
+/// shared build input for this one.
+///
+/// `fuzz/Cargo.toml` declares its own `[workspace]` and `fuzz/` is not a root
+/// member, so those files are inputs to `fuzz-build` and to nothing else. The
+/// recursive globs above match them anyway, which made a two-line bot lockfile
+/// bump select every specialized job — measured 2026-12-22 on #1178/#1179: 34-41
+/// check runs, five `Build CLI` builds, `miri`, nine `Test Workspace Crates`
+/// jobs and `test` at 25m14s, none able to observe a fuzz-workspace lockfile.
+///
+/// This is the contract's criterion applied to a boundary the manifest
+/// *declares*: a job is skipped only when every changed path is proven
+/// irrelevant, and the workspace split is that proof. `fuzz-build` is untouched
+/// — the `fuzz` job still owns `fuzz/**` and still runs on any root input.
+pub const SEPARATE_WORKSPACE_PATHS: &[&str] = &["fuzz/**"];
 
 /// Paths that cannot change any compiled artifact: documentation, plans,
 /// skills, progress notes and repository tooling.
@@ -203,91 +228,9 @@ pub const NON_BUILD_PATHS: &[&str] = &[
     ".qoder/**",
 ];
 
-/// The seven outputs `detect-changes` publishes, in the order `ci.yml` declares
-/// them. A job missing here is a job the workflow can never gate on names.
-pub const JOBS: &[JobSpec<'static>] = &[
-    JobSpec {
-        name: "duckdb",
-        why: "`test-duckdb` runs `cargo test -p csm-duckdb --all-features`, which \
-              compiles csm-duckdb and the workspace crates it depends on",
-        when_changed: &["crates/csm-duckdb/**"],
-        excludes: &[],
-        shared_inputs: true,
-        trunk: TrunkPolicy::Always,
-    },
-    JobSpec {
-        name: "wasm",
-        why: "`wasm` checks csm-wasm for wasm32-unknown-unknown and runs the size gate \
-              against the built package",
-        when_changed: &[
-            "crates/csm-wasm/**",
-            "wasm/**",
-            "scripts/build-wasm.sh",
-            "scripts/check-wasm-freshness.sh",
-            "scripts/wasm_size_gate.sh",
-        ],
-        excludes: &[],
-        shared_inputs: true,
-        trunk: TrunkPolicy::Always,
-    },
-    JobSpec {
-        name: "fuzz",
-        why: "`fuzz-build` runs `cargo check --manifest-path fuzz/Cargo.toml`, which \
-              resolves the fuzz targets against the root crate",
-        when_changed: &["fuzz/**"],
-        excludes: &[],
-        shared_inputs: true,
-        trunk: TrunkPolicy::Always,
-    },
-    JobSpec {
-        name: "mcp",
-        why: "`mcp-feature` runs `cargo test -p chaotic_semantic_memory --features mcp`; \
-              the MCP surface spans the server module, the CLI command and both \
-              integration targets (issue #992: `src/cli/mcp.rs` and `tests/mcp*` were \
-              not covered, so an MCP change skipped the job)",
-        when_changed: &["src/mcp/**", "src/cli/mcp.rs", "tests/mcp*"],
-        excludes: &[],
-        shared_inputs: true,
-        trunk: TrunkPolicy::Always,
-    },
-    JobSpec {
-        name: "cli_cross",
-        why: "`build-cli-cross` cross-builds the `csm` binary and `test-core-arm64` \
-              runs its tests, so the CLI surface and the npm wrapper select it",
-        when_changed: &[
-            "src/bin/**",
-            "src/cli/**",
-            "crates/csm-cli/**",
-            "cli-npm/**",
-        ],
-        excludes: &[],
-        shared_inputs: true,
-        trunk: TrunkPolicy::Always,
-    },
-    JobSpec {
-        name: "mutation",
-        why: "mutation evidence is required only where mutants can exist: production \
-              Rust under `src/**` or `crates/*/src/**`, never tests, manifests or \
-              tooling, and never on a push to main",
-        when_changed: &[
-            "src/**/*.rs",
-            "crates/*/src/**/*.rs",
-            "scripts/mutation_test.sh",
-        ],
-        excludes: &["**/tests/**", "**/tests.rs", "**/*_tests.rs"],
-        shared_inputs: false,
-        trunk: TrunkPolicy::Never,
-    },
-    JobSpec {
-        name: "rust_src",
-        why: "`miri` and the arm64 core tests follow any Rust source, manifest or \
-              build-script change",
-        when_changed: &["**/*.rs", "**/Cargo.toml", "**/Cargo.lock", "**/build.rs"],
-        excludes: &[],
-        shared_inputs: false,
-        trunk: TrunkPolicy::ByPaths,
-    },
-];
+mod jobs;
+
+pub use jobs::JOBS;
 
 /// What a path did to one job.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -311,7 +254,14 @@ pub enum JobMatch {
 pub struct Job {
     name: String,
     why: String,
-    includes: Vec<PathPattern>,
+    /// The job's own patterns: what it exists for.
+    own: Vec<PathPattern>,
+    /// [`SHARED_BUILD_INPUTS`] when the job opts in, kept apart from `own` so
+    /// [`SEPARATE_WORKSPACE_PATHS`] can veto them without vetoing a job's own
+    /// claim (the `fuzz` job owns `fuzz/**`).
+    shared: Vec<PathPattern>,
+    /// Paths that may not select this job *through* `shared`.
+    separate: Vec<PathPattern>,
     excludes: Vec<PathPattern>,
     trunk: TrunkPolicy,
 }
@@ -336,11 +286,26 @@ impl Job {
     }
 
     /// Classify one path against this job's rule.
+    ///
+    /// Order: own patterns, then shared inputs minus
+    /// [`SEPARATE_WORKSPACE_PATHS`], then exclusions. A separate-workspace path
+    /// cannot match through a shared input, but a job that declares it itself
+    /// (the `fuzz` job's `fuzz/**`) still matches.
     #[must_use]
     pub fn classify(&self, path: &str) -> JobMatch {
-        let Some(included) = self.includes.iter().find(|pattern| pattern.matches(path)) else {
+        if let Some(included) = self.own.iter().find(|pattern| pattern.matches(path)) {
+            return self.keep_or_exclude(path, included);
+        }
+        let Some(included) = self.shared.iter().find(|pattern| pattern.matches(path)) else {
             return JobMatch::NoMatch;
         };
+        if self.separate.iter().any(|pattern| pattern.matches(path)) {
+            return JobMatch::NoMatch;
+        }
+        self.keep_or_exclude(path, included)
+    }
+
+    fn keep_or_exclude(&self, path: &str, included: &PathPattern) -> JobMatch {
         if let Some(excluded) = self.excludes.iter().find(|pattern| pattern.matches(path)) {
             return JobMatch::Excluded {
                 pattern: excluded.as_str().to_owned(),
@@ -379,6 +344,7 @@ impl Policy {
             ));
         }
         let mut compiled_jobs = Vec::with_capacity(jobs.len());
+        let separate = compile_all(SEPARATE_WORKSPACE_PATHS, "separate workspace paths")?;
         for spec in jobs {
             if spec.name.is_empty() {
                 return Err(PolicyError::new("policy job with an empty name"));
@@ -394,9 +360,8 @@ impl Policy {
             } else {
                 Vec::new()
             };
-            let mut includes = compile_all(spec.when_changed, spec.name)?;
-            includes.extend(shared);
-            if includes.is_empty() {
+            let own = compile_all(spec.when_changed, spec.name)?;
+            if own.is_empty() && shared.is_empty() {
                 return Err(PolicyError::new(format!(
                     "policy job `{}` has no patterns; a job nothing selects is a job that \
                      can never run",
@@ -406,7 +371,9 @@ impl Policy {
             compiled_jobs.push(Job {
                 name: spec.name.to_owned(),
                 why: spec.why.to_owned(),
-                includes,
+                own,
+                shared,
+                separate: separate.clone(),
                 excludes: compile_all(spec.excludes, spec.name)?,
                 trunk: spec.trunk,
             });

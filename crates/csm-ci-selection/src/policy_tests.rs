@@ -105,10 +105,11 @@ fn the_classification_table_matches_the_shipped_policy() {
         ("crates/csm-memory/src/singularity_search.rs", all_of()),
         ("crates/csm-duckdb/src/lib.rs", all_of()),
         ("src/bin/csm.rs", all_of()),
-        (
-            "fuzz/fuzz_targets/target.rs",
-            everything_but(&["mutation"]),
-        ),
+        // `fuzz/**` is a separate workspace, so it selects the fuzz job alone
+        // (see `SEPARATE_WORKSPACE_PATHS`).
+        ("fuzz/fuzz_targets/target.rs", vec!["fuzz"]),
+        ("fuzz/Cargo.toml", vec!["fuzz"]),
+        ("fuzz/Cargo.lock", vec!["fuzz"]),
         // A manifest is a build input but cannot hold a mutant.
         (
             "crates/csm-memory/Cargo.toml",
@@ -156,6 +157,71 @@ fn all_of() -> Vec<&'static str> {
         "mutation",
         "rust_src",
     ]
+}
+
+#[test]
+fn a_separate_workspace_path_selects_only_that_workspace() {
+    // Measured 2026-12-22 (#1178/#1179): a two-line `fuzz/Cargo.lock` bump
+    // selected 34-41 check runs — five `Build CLI` builds, `miri`, nine `Test
+    // Workspace Crates` jobs, `test` at 25m14s — none of which compile the fuzz
+    // workspace. `fuzz/Cargo.toml` declares its own `[workspace]` and `fuzz/` is
+    // not a root member, so `**/Cargo.lock` and `**/*.rs` were matching a
+    // workspace boundary they cannot see.
+    for path in [
+        "fuzz/Cargo.lock",
+        "fuzz/Cargo.toml",
+        "fuzz/fuzz_targets/hvec_from_bytes.rs",
+    ] {
+        assert_eq!(
+            selected_for(&[path]),
+            vec!["fuzz".to_owned()],
+            "{path} belongs to the fuzz workspace and to no other job"
+        );
+    }
+
+    // The control, in both directions: the *root* lockfile is still a shared
+    // build input, and production Rust still selects every job. A carve-out that
+    // also swallowed these would be a skipped gate, not a saving.
+    assert_eq!(
+        selected_for(&["Cargo.lock"]),
+        everything_but(&["mutation"])
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        selected_for(&["src/lib.rs"]),
+        all_of()
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn rust_src_names_the_fuzz_workspace_as_an_exclusion() {
+    // The carve-out vetoes shared inputs; `rust_src` lists `**/*.rs` itself, so
+    // it needs the exclusion spelled out. Both halves must be pinned or one of
+    // them silently reopens the 34-job run.
+    let policy = Policy::compile().expect("compiles");
+    let rust_src = policy
+        .jobs()
+        .iter()
+        .find(|job| job.name() == "rust_src")
+        .expect("rust_src job");
+    assert_eq!(
+        rust_src.classify("fuzz/fuzz_targets/hvec_from_bytes.rs"),
+        JobMatch::Excluded {
+            pattern: "fuzz/**".to_owned()
+        }
+    );
+    assert!(
+        matches!(
+            rust_src.classify("src/lib.rs"),
+            JobMatch::Matched { .. }
+        ),
+        "the exclusion must not reach root sources"
+    );
 }
 
 #[test]

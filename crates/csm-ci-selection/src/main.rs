@@ -277,6 +277,10 @@ fn print_policy(policy: &Policy) {
         csm_ci_selection::policy::SHARED_BUILD_INPUTS.join(", ")
     );
     println!(
+        "separate-workspace paths never select a job through a shared input: {}",
+        csm_ci_selection::policy::SEPARATE_WORKSPACE_PATHS.join(", ")
+    );
+    println!(
         "non-build paths select nothing: {}",
         csm_ci_selection::policy::NON_BUILD_PATHS.join(", ")
     );
