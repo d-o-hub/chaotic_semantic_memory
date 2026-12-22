@@ -388,7 +388,24 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: roast_and_merge_dependabot_bumps  # 2026-12-22: the tracker held 4 open ->
+  action_last_completed: fuzz_workspace_not_a_shared_input_1187  # 2026-12-22 (#1187): the roast ->
+                               #   of the three dependabot bumps found the reason each took ~40 minutes.
+                               #   `fuzz/Cargo.toml` declares a bare `[workspace]` and `fuzz` is not a
+                               #   root member, yet `**/Cargo.lock` sits in `SHARED_BUILD_INPUTS` and
+                               #   `rust_src` names `**/Cargo.lock` and `**/*.rs`, so a two-line
+                               #   `fuzz/Cargo.lock` bump selected 34-41 check runs - five `Build CLI`
+                               #   builds, `miri`, nine `Test Workspace Crates`, `duckdb`, `wasm`, `mcp`
+                               #   - none of which compiles or can observe the fuzz workspace (#1180:
+                               #   `test` 25m14s). Fixed by `SEPARATE_WORKSPACE_PATHS = ["fuzz/**"]`:
+                               #   a separate-workspace path may not select a job *through* a shared
+                               #   input, while a job's own patterns still match it (the `fuzz` job
+                               #   keeps `fuzz/**`), and `rust_src` lists the same exclusion. Now
+                               #   `fuzz/Cargo.lock` selects `fuzz` alone; root `Cargo.lock` and
+                               #   `src/lib.rs` are pinned unchanged as controls. `policy.rs` passed 400
+                               #   LOC while doing it, so the job table moved to `policy/jobs.rs`
+                               #   (408/97) rather than trimming rationale. Verdict:
+                               #   plans/PR_ROAST_2026_12_22.md.
+                               #   Prior: roast_and_merge_dependabot_bumps  # 2026-12-22: the tracker held 4 open ->
                                #   items - three PRs (dependabot lockfile bumps inside `fuzz/`, a
                                #   separate workspace) and one issue (#1070, owner-only: its closing
                                #   criterion is a further tagged release publishing 9/9 crates through

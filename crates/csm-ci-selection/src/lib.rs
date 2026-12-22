@@ -54,7 +54,7 @@ pub use changed::{
 };
 pub use policy::{
     JOBS, Job, JobMatch, JobSpec, NON_BUILD_PATHS, PathPattern, Policy, PolicyError,
-    SHARED_BUILD_INPUTS, TrunkPolicy,
+    SEPARATE_WORKSPACE_PATHS, SHARED_BUILD_INPUTS, TrunkPolicy,
 };
 pub use selection::{
     ALL_JOBS_REASON, FAIL_CLOSED_REASON, Mode, NO_CHANGE_INFORMATION_REASON, NO_MATCH_REASON,
