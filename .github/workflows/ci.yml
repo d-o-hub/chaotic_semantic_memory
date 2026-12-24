@@ -216,6 +216,18 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
+    # `test` is a required context (ruleset 12897801), so the *job* must report on
+    # every pull request or the merge gate waits for a status that never arrives.
+    # `always()` keeps it reporting even when `detect-changes` itself fails, and
+    # the step conditions below run the suite in that case: a selection that is not
+    # `success` is treated as "everything changed", never as "nothing changed".
+    #
+    # The suite is 25m14s on every pull request, including the ones it cannot
+    # observe: measured on #1180 (a two-line `fuzz/Cargo.lock` bump) `test` ran
+    # 12:03:33 -> 12:28:47, and the same happened for the docs-only #1186/#1190.
+    # `fuzz/` is a separate workspace, and a Markdown change cannot reach a test.
+    needs: [detect-changes]
+    if: always()
     # 30 -> 40 minutes: the 30-min ceiling is reached by a *cold* build before the
     # cache save can run, and a cancelled post step still reddens a required
     # context (job 125846663465, 2026-11-03, #987). `Cache cargo` was a miss at
@@ -255,6 +267,7 @@ jobs:
     # build's `fs::rename` fail with DirectoryNotEmpty before any test runs
     # (issue #1004). Repair incomplete trees after cache restore.
     - name: Repair incomplete DuckDB unpack
+      if: needs.detect-changes.result != 'success' || needs.detect-changes.outputs.rust_src == 'true' || needs.detect-changes.outputs.cli_cross == 'true'
       run: bash scripts/clean-incomplete-duckdb-unpack.sh
     # tests/performance_targets.rs asserts a 20 ms p50 ceiling on a persistence
     # roundtrip, but that number is a property of the storage medium: ~1.2 ms on
@@ -265,9 +278,18 @@ jobs:
     # absolute paths under the working directory or /tmp, so pointing TMPDIR
     # elsewhere would break the export/import tests.
     - name: Use RAM-backed /tmp
+      if: needs.detect-changes.result != 'success' || needs.detect-changes.outputs.rust_src == 'true' || needs.detect-changes.outputs.cli_cross == 'true'
       run: sudo mount -t tmpfs -o size=8g,mode=1777 tmpfs /tmp
     - name: Run tests
+      # Fail closed: the suite runs unless a *successful* selection proves the
+      # change cannot reach it. A failed `detect-changes` is not evidence of an
+      # empty diff (it selects every job), so it runs the suite too.
+      if: needs.detect-changes.result != 'success' || needs.detect-changes.outputs.rust_src == 'true' || needs.detect-changes.outputs.cli_cross == 'true'
       run: nix develop --command scripts/run-with-libs.sh cargo test --all-features --locked -- --quiet
+    - name: Explain the skip
+      if: needs.detect-changes.result == 'success' && needs.detect-changes.outputs.rust_src != 'true' && needs.detect-changes.outputs.cli_cross != 'true'
+      run: |
+        echo "::notice::no Rust source, manifest, lockfile or build script changed, and no CLI path did — the workspace suite cannot observe this diff (the context still reports, as the ruleset requires)"
 
   stable-toolchain:
     name: Current Stable Rust Smoke
