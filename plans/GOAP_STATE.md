@@ -388,7 +388,25 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: fuzz_workspace_not_a_shared_input_1187  # 2026-12-22 (#1187): the roast ->
+  action_last_completed: dependabot_fuzz_grouped_1190  # 2026-12-24 (#1190): with #1188 merged ->
+                               #   (`bcfa259c`, by the owner), a `/fuzz` lockfile bump selects
+                               #   `fuzz-build` alone, but the three weekly bumps still arrived as
+                               #   three heads to rebase against a moving `main` under the strict
+                               #   policy. The `/fuzz` cargo ecosystem now carries the same
+                               #   `patch-updates` / `minor-updates` groups as the root one, so one
+                               #   PR per update type replaces three; security updates stay
+                               #   individual because dependabot ignores groups for advisories.
+                               #   Verified: `yaml.safe_load` reports both cargo ecosystems with
+                               #   `['patch-updates','minor-updates']`; the merge diff was 15 added
+                               #   lines in `.github/dependabot.yml` and CI ran 27 pass / 9 skip /
+                               #   0 pending.
+                               #   Also this session: `main` was red at `bcfa259c` from a
+                               #   hosted-macOS acquisition flake (`Build CLI (macos-x64)` cancelled
+                               #   on attempts 1-3, `ci-auto-retry` gives up after one), and attempt 4
+                               #   passed. That frequency is now measured and filed as #1189 with
+                               #   three owner options; no workflow change was made unilaterally
+                               #   because each option changes coverage.
+                               #   Prior: fuzz_workspace_not_a_shared_input_1187  # 2026-12-22 (#1187): the roast ->
                                #   of the three dependabot bumps found the reason each took ~40 minutes.
                                #   `fuzz/Cargo.toml` declares a bare `[workspace]` and `fuzz` is not a
                                #   root member, yet `**/Cargo.lock` sits in `SHARED_BUILD_INPUTS` and

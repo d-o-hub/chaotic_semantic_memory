@@ -3716,3 +3716,33 @@ lockfile. Measured on #1180: `test` 12:03:33 → 12:28:47 (25m14s); on #1179: 41
   table moved to `policy/jobs.rs` (408 + 97) instead of trimming per-job rationale the tests read.
 - Expected effect: a `/fuzz` bump goes from ~40 minutes of matrix plus a ~30-minute `main` push run to
   ~7 minutes, and the three weekly dependabot PRs stop costing ~2 hours of runner time.
+
+## 2026-12-24 — the flake that owns `main`, and one grouped bot PR
+
+Two days after the selector fix landed as `bcfa259c` (merged by the owner, not by this session),
+`main` was red at that tip. The cause was not the change: `Build CLI (macos-x64)` was `cancelled`
+(= never acquired a runner) on attempts 1, 2 and 3, and attempt 4 passed with no code change.
+`ci-auto-retry.yml` did its job once and then, by its own `run_attempt > 1` guard, left the second
+flake for a human — which is the state I found.
+
+Measured across the last 12 `main` push runs: **3 of 11 completed runs red (27 %), every one a single
+hosted-macOS job that never started**. That is now **#1189**, with three options (move the macOS CLI
+builds to a nightly, keep them PR-only, or allow a second retry on `main`) and no unilateral workflow
+change — each option trades coverage, which is the owner's call.
+
+Filed and shipped this session:
+
+- **#1189** — the measurement above, with `steps: []` per cancellation and the run ids.
+- **#1190 / `a66c97fd`** — the `/fuzz` dependabot ecosystem now carries the root ecosystem's
+  `patch-updates` / `minor-updates` groups, so the three PRs of 2026-12-22 become one per update
+  type. Combined with #1188 a `/fuzz` bump costs one ~4-job run instead of three ~34-job runs.
+  15 added lines, `yaml.safe_load` asserted, CI 27 pass / 9 skip / 0 pending.
+- **#1188 verified in production terms** — the merged tree answers `fuzz/Cargo.lock` with
+  `fuzz=true` and six `false`s.
+
+Two operational notes worth keeping: the `lint` job's step labelled **"LOC gate" actually runs the
+whole `scripts/validate.sh`** (`ci.yml:841-850`), so a 40-minute `lint` is normal and the label is
+not a promise about cost — I nearly cancelled a healthy job reading it as a two-second check. And
+`gh run list --commit <sha>` returned *nothing* for two valid heads (`2a76a8b5`, `c30bd867`) while
+`gh run list --branch <branch>` found them immediately; when a commit lookup comes back empty, that
+is a query shape, not evidence the run is absent.
