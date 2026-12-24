@@ -60,6 +60,21 @@ updates:
     commit-message:
       prefix: "chore"
       include: "scope"
+    # Same split as the root ecosystem: a "minor-updates" and a "patch-updates"
+    # group each read as one PR per week rather than one per dependency. Measured
+    # 2026-12-22: tokio, tracing and tracing-subscriber arrived as three separate
+    # PRs, each buying its own full CI matrix (#1178/#1179/#1180).
+    groups:
+      patch-updates:
+        patterns:
+          - "*"
+        update-types:
+          - "patch"
+      minor-updates:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
