@@ -16,6 +16,17 @@
 > reconciliation snapshot the file. Do not re-add completed entries.
 
 ```yaml
+# Last session note 2026-12-24: the queue stays empty. Follow-up to the 2026-12-22 selector fix
+# (`dependabot_fuzz_grouped_1190`): #1188 merged as `bcfa259c`, so a `/fuzz` lockfile bump now selects
+# `fuzz-build` alone; the `/fuzz` dependabot ecosystem then got the root ecosystem's
+# `patch-updates`/`minor-updates` groups (#1190, `a66c97fd`), which turns three weekly PRs into one per
+# update type — security updates stay individual by dependabot's own rule. `main` was red at
+# `bcfa259c` for an unrelated reason: `Build CLI (macos-x64)` was cancelled on attempts 1-3 by hosted
+# runner acquisition, `ci-auto-retry` gives up after one attempt by design, and attempt 4 passed. The
+# flake is now the dominant cause of red `main` — 3 of 11 completed push runs, every one of them a
+# single macOS job with `steps: []` — so it is measured and filed as **#1189** with three owner
+# options (nightly-move, PR-only, second retry). None was applied unilaterally: each changes coverage.
+# Still open and owner-only: #1070 (its criterion is a further tagged release through OIDC).
 # Last session note 2026-12-22: the queue stays empty, and the tracker held no implementable issue.
 # `gh api 'repos/…/issues?state=open'` returned 4 items: three of them are the open PRs, so exactly
 # one issue (#1070) is open, and its closing criterion is *a further tagged release publishing 9/9

@@ -1928,3 +1928,23 @@ and each shard's missed.txt even when all shard jobs pass. Run 50284350579 caugh
   runs commitlint. Run `npx commitlint --from origin/main --to HEAD` before the push (it takes
   seconds and caught the same message locally), or add the scope to the enum deliberately — a
   scopeless `ci: …` is valid, and renaming the scope afterwards costs a forced push.
+
+## 2026-12-24 — step labels that lie, and a lookup that returns nothing
+
+- **A `lint` step called "LOC gate" runs the entire validate suite (2026-12-24, #1190):**
+  `.github/workflows/ci.yml:841-850` names the step `LOC gate` and its `run:` is
+  `nix develop --command scripts/run-with-libs.sh bash scripts/validate.sh` — the full gate, clippy and
+  tests included. A `lint` job sitting 31 minutes in that step is healthy, and the label says nothing
+  about cost. Read the step's `run:` before diagnosing a job from its step name; I nearly cancelled a
+  green job on the strength of the name.
+- **`gh run list --commit <sha>` can return nothing for a head that has runs (2026-12-24):** two valid
+  PR heads (`2a76a8b5`, `c30bd867`) returned an empty list and a `gh run view` built from that empty id
+  failed with `HTTP 404 … /actions/runs/`. `gh run list --branch <branch>` found both immediately.
+  An empty commit lookup is a query shape, not evidence of a missing run — confirm with the branch or
+  the PR's check links before concluding anything.
+- **`ci-auto-retry` is a one-shot by design, so a second macOS flake is a human's job (2026-12-24,
+  #1189):** attempts 1-3 of `51138003759` each lost `Build CLI (macos-x64)` to runner acquisition
+  (`steps: []`, cancelled at ~15 or ~28 minutes) while every code job was green; attempt 4 passed with
+  no change. Measured over 12 main push runs: 3 of 11 red, all of them this flake. Red `main` blocks
+  every `workflow_run` consumer, so the rerun is not cosmetic — and "re-run before writing a fix" stays
+  the correct first move for a red that names a job that never started.
