@@ -388,7 +388,22 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: dependabot_fuzz_grouped_1190  # 2026-12-24 (#1190): with #1188 merged ->
+  action_last_completed: fuzz_selection_fail_closed_1195  # 2026-12-25 (#1195): the Fuzz workflow ->
+                               #   reported green while fuzzing nothing. A depth-1 clone made
+                               #   `git diff origin/main...HEAD` fail, `|| true` turned that into
+                               #   "no targets changed", a manifest/lockfile change selected zero
+                               #   targets as well, a failed `cargo fuzz list` inside a nested
+                               #   `bash -c` left the loop empty at exit 0, and `timeout` 124 was
+                               #   counted as a completed run when compilation had eaten the budget.
+                               #   Selection and the run loop now live in scripts/fuzz-run.sh:
+                               #   event base/head SHAs, full-list fallback on any uncertainty,
+                               #   failed/empty discovery is exit 2, build before timing, watchdog
+                               #   headroom over libFuzzer's limit, a kill is incomplete, and
+                               #   crash artifacts upload on failure. Fixture
+                               #   scripts/test-fuzz-run.sh drives temporary git repositories and a
+                               #   stubbed `cargo fuzz`: 61 cases, 0 failures, and no stub
+                               #   failure path can exit green.
+                               #   Prior: dependabot_fuzz_grouped_1190  # 2026-12-24 (#1190): with #1188 merged ->
                                #   (`bcfa259c`, by the owner), a `/fuzz` lockfile bump selects
                                #   `fuzz-build` alone, but the three weekly bumps still arrived as
                                #   three heads to rebase against a moving `main` under the strict
