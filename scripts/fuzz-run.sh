@@ -102,8 +102,9 @@ done
 
 [[ -n "${MODE}" ]] || bad_usage "no --mode given"
 [[ "${MODE}" == "pr" || "${MODE}" == "all" ]] || bad_usage "--mode must be 'pr' or 'all', not '${MODE}'"
-[[ "${MAX_TOTAL_TIME}" =~ ^[0-9]+$ ]] && (( MAX_TOTAL_TIME > 0 )) \
-  || bad_usage "--max-total-time must be a positive integer, not '${MAX_TOTAL_TIME}'"
+if [[ ! "${MAX_TOTAL_TIME}" =~ ^[0-9]+$ ]] || (( MAX_TOTAL_TIME <= 0 )); then
+  bad_usage "--max-total-time must be a positive integer, not '${MAX_TOTAL_TIME}'"
+fi
 [[ "${WATCHDOG_HEADROOM}" =~ ^[0-9]+$ ]] \
   || bad_usage "--watchdog-headroom must be an integer, not '${WATCHDOG_HEADROOM}'"
 [[ "${KILL_AFTER}" =~ ^[0-9]+$ ]] \
