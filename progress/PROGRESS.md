@@ -3746,3 +3746,31 @@ not a promise about cost — I nearly cancelled a healthy job reading it as a tw
 `gh run list --commit <sha>` returned *nothing* for two valid heads (`2a76a8b5`, `c30bd867`) while
 `gh run list --branch <branch>` found them immediately; when a commit lookup comes back empty, that
 is a query shape, not evidence the run is absent.
+
+## 2026-12-25 — #1195: the Fuzz workflow could be green having fuzzed nothing
+
+`fuzz.yml` had three independent ways to report success without an execution, all of them outside the reach of
+every local gate (`.github/workflows/*.yml` is in neither the Rust test targets nor the mutation profile):
+
+- `git diff --name-only origin/main...HEAD || true` on the default depth-1 checkout: no base in the clone, so
+  the diff failed, `|| true` swallowed it, and the empty change set read as "No fuzz targets changed".
+  Manifest/lockfile-only changes selected zero targets the same way.
+- A failed `cargo fuzz list` inside the scheduled job's nested `bash -c` left `targets` empty at exit 0.
+- Both jobs counted `timeout` 124 as a completed run, so a `cargo fuzz run` whose budget went on compilation
+  was reported as a finished 30s/300s fuzz.
+
+Selection and the run loop now live in **`scripts/fuzz-run.sh`**: event `base...head` SHAs, full-target-list
+fallback on an unavailable base, an unreadable diff, an empty range, a dependency-input change
+(`Cargo.toml`/`Cargo.lock`/`fuzz/Cargo.toml`/`fuzz/Cargo.lock`/toolchain pin) or a changed target cargo-fuzz
+does not list; exit 2 on failed/empty discovery or an unusable tool; build each target before it is timed; a
+watchdog with headroom over libFuzzer's own limit whose kill is reported as incomplete; per-target outcomes in
+the step summary. `fuzz.yml` passes the event SHAs, checks out with `fetch-depth: 0`,
+`persist-credentials: false` and `permissions: contents: read`, and uploads `fuzz/artifacts/` on failure.
+
+**`scripts/test-fuzz-run.sh`** (wired into `validate.sh` and the script catalog) drives the real script against
+temporary git repositories — changed target, deleted target, lockfile-only, root-manifest-only, unlisted target,
+non-target change, missing base, absent base argument — and a stubbed `cargo fuzz` for failed discovery, empty
+discovery, build failure, a build slower than the budget, a watchdog kill, a crash and a bounded success:
+**61 cases, 0 failures**, and none of the stub-failure cases can be green. Verified on this tree: the fixture,
+`check-script-catalog.sh`, `validate-workflows.sh --check` (0 errors), `check-actionlint.sh` against actionlint
+v1.7.12 (13 workflows, clean) and `check-goap-queue-issues.sh`.

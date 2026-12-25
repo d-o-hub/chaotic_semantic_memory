@@ -1948,3 +1948,33 @@ and each shard's missed.txt even when all shard jobs pass. Run 50284350579 caugh
   no change. Measured over 12 main push runs: 3 of 11 red, all of them this flake. Red `main` blocks
   every `workflow_run` consumer, so the rerun is not cosmetic — and "re-run before writing a fix" stays
   the correct first move for a red that names a job that never started.
+
+## 2026-12-25 — a green fuzz run that never fuzzed, and a gate that cannot see its own steps
+
+- **`|| true` on a diff makes "the base is missing" indistinguishable from "nothing changed" (2026-12-25,
+  #1195):** `fuzz.yml` checked out the default depth-1 clone and selected targets with
+  `git diff --name-only origin/main...HEAD || true`. In a shallow clone the diff fails, the fallback turns
+  the empty string into "No fuzz targets changed, skipping", and the job is green having executed nothing —
+  and the same empty selection came out of a manifest/lockfile-only change, which touches no target file but
+  changes what every target compiles. Selection must distinguish three states (range resolved / range
+  unresolvable / resolved-and-empty) and only the third may be a skip; unresolvable and "a dependency input
+  changed" fall back to the full list. A deleted target is the opposite trap: its diff is non-empty and the
+  correct selection *is* empty, so discriminate on the target list (absent from `cargo fuzz list` **and** its
+  source gone = removed) rather than on "some path changed".
+- **A nested `bash -c` re-adds the fail-open the outer shell was written to prevent (2026-12-25, #1195):** the
+  scheduled job wrapped its loop in `bash -c '...'` with no strict handling, so a failed `cargo fuzz list`
+  left `targets` empty and the shell still exited 0 — replacing discovery with `false` in the same
+  assignment-and-loop returned 0 too. The outer step's `set -euo pipefail` never applied: `bash -c` is a new
+  interpreter with its own options. Grep every `bash -c` in a workflow for the flags it does *not* inherit.
+- **`timeout` 124 after a run that compiles is not a completed fuzz run (2026-12-25, #1195):** `cargo fuzz run`
+  builds before it fuzzes, so an outer `timeout 30`/`timeout 300` could be spent entirely on compilation:
+  libFuzzer never started and the kill was reported as "completed its run", which is green with zero
+  executions. Build each target first (untimed), give the watchdog headroom over libFuzzer's
+  `-max_total_time`, and treat 124/137 as incomplete. `timeout` returns 124 even when the child handles the
+  signal and exits 0, so 124 is a reliable "the watchdog fired", not a verdict about the target.
+- **Workflow shell needs a script to have a sensor (2026-12-25, #1195):** `.github/workflows/*.yml` is outside
+  both the Rust test targets and the `--lib` mutation profile, so inline step shell is untested by
+  construction. The three defects above were all invisible locally by shape. Moving selection and the run loop
+  into `scripts/fuzz-run.sh` also bought the fixture's stubs: discovery failure, empty discovery, a build
+  slower than the budget, a watchdog kill, a crash and a bounded success are each one `STUB_*` variable away
+  (61 cases, seconds to run), where replaying them through the workflow was not possible at all.

@@ -238,6 +238,17 @@ echo "==> Mutation shard union fixture"
 echo "==> Fuzz lock fixture"
 "${SCRIPT_DIR}/test-check-fuzz-lock.sh"
 
+# Fuzz target selection and run loop (issue #1195). `.github/workflows/*.yml` is
+# outside both the Rust test surface and the mutation profile, so the Fuzz
+# workflow's inline shell had no sensor at all: a failed `git diff ... || true` on
+# a depth-1 clone became "no targets changed", a failed `cargo fuzz list` inside a
+# nested `bash -c` left the loop empty at exit 0, and `timeout` 124 was counted as
+# a completed run when compilation had consumed the budget. Selection and the run
+# loop now live in scripts/fuzz-run.sh, and the fixture drives them from temporary
+# git repositories and a stubbed `cargo fuzz` — both directions of every case.
+echo "==> Fuzz target selection and run-loop fixture (no green run with zero executions)"
+"${SCRIPT_DIR}/test-fuzz-run.sh"
+
 # Cached bundled DuckDB repair (issue #1004): remove a `duckdb-sources/<hash>`
 # tree that lacks `.complete`, keep a complete one, and clear an abandoned
 # staging directory. Both directions are asserted so a no-op repair cannot look
