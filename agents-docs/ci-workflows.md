@@ -29,12 +29,20 @@ not a workflow of its own.
 
 `detect-changes` classifies every changed path, and a job runs unless **every**
 path is proven irrelevant to it — unknown, empty or unresolvable change sets
-select everything rather than risk a skipped gate. Two consequences are worth
+select everything rather than risk a skipped gate. Three consequences are worth
 knowing before reading a long check list as evidence:
 
 - **`**/Cargo.lock` is a shared build input**, so any lockfile change runs the
   specialized jobs — deliberately (issue #992: over-running costs minutes, a
   skipped gate costs a regression).
+- **A required context always reports, but its work need not run.** `test` now depends on
+  `detect-changes` and runs the workspace suite only when `rust_src` or `cli_cross` is true — and
+  runs it anyway whenever that selection is not `success`, because a failed selection is "everything
+  changed", never "nothing changed". The context still reports on every pull request, so the ruleset
+  is satisfied while a Markdown or `fuzz/`-only diff skips 25 minutes of tests it cannot reach.
+  `lint` still runs the whole gate every time: `scripts/validate.sh` has no path-aware mode, and its
+  ~40 fixtures are exactly what a docs or `scripts/` change needs — splitting them is the next step,
+  not a silent skip.
 - **A separate cargo workspace is the one declared carve-out**
   (`SEPARATE_WORKSPACE_PATHS`, #1187): `fuzz/Cargo.toml` declares its own
   `[workspace]` and `fuzz/` is not a root member, so `fuzz/**` selects
