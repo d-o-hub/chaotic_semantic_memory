@@ -39,7 +39,7 @@ Match MEMORY.md style:
 | Tool quirks | `find with head -n 1 is unreliable - use explicit filters` |
 | API gotchas | `libsql Statement requires reset() between executions` |
 | Performance | `Batch size 512 amortizes Rayon overhead for 1000+ candidates` |
-| Debugging | `Check which binary `which csm` resolves to - PATH shadowing` |
+| Debugging | ``Check which binary `which csm` resolves to - PATH shadowing`` |
 | Process | `Pre-commit hook must include clippy - CI catches what local misses` |
 
 ## What NOT to Capture
@@ -52,6 +52,7 @@ Match MEMORY.md style:
 ## Integration with MEMORY.md
 
 MEMORY.md structure (keep under 200 lines):
+
 - Architecture section for core concepts
 - Key Files section for important modules
 - Feature Flags for configuration
@@ -61,7 +62,7 @@ MEMORY.md structure (keep under 200 lines):
 
 ## Workflow
 
-```
+```text
 End Session
     |
     v

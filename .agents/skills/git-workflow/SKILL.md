@@ -9,7 +9,7 @@ description: Git commit conventions, validation gates, and CI/CD workflows. Use 
 
 Use [Conventional Commits](https://www.conventionalcommits.org/) format:
 
-```
+```text
 <type>(<scope>): <short summary in imperative mood>
 
 <body: explain what and why, not how>
@@ -42,7 +42,8 @@ scripts/harness-check.sh all
   is the local, lockfile-only probe (~1.5 s) that `validate.sh` runs.
 - Validate the full commit range with
   `npx commitlint --from origin/main --to HEAD --verbose`.
-- `commitlint` applies to the entire branch range on every change; include it in the pre-commit checklist even when cargo tests and repository gates pass.
+- `commitlint` applies to the entire branch range on every change; include it in the pre-commit checklist even when
+  cargo tests and repository gates pass.
 
 ## Review Rule
 
@@ -101,6 +102,7 @@ gh pr list --state open --json number,reviewDecision \
 ```
 
 **Merge order rules:**
+
 1. Check `mergeable` status FIRST — resolve conflicts before CI fixes
 2. Independent green PRs (docs, pure perf with all checks green) merge first
 3. Foundation PRs (lints, commitlint config) merge before dependent PRs
@@ -167,6 +169,7 @@ instinct to rebase it onto a moved `main` is the wrong one. Protocol used for th
 
 This repo requires PRs to be up-to-date with main before merge. Auto-merge
 creates an infinite loop:
+
 1. Set auto-merge on PR A, B, C
 2. PR A merges → main moves
 3. PR B is now stale → auto-merge cancelled
@@ -198,6 +201,7 @@ git ls-remote origin 'refs/heads/<branch>' | wc -l      # 0 = branch deleted
 **Use `scripts/pr-triage.sh`** to get the full picture before starting.
 
 **Anti-patterns to avoid:**
+
 - ❌ `gh pr merge --auto` on multiple PRs (creates rebase loops)
 - ❌ Rebasing all PRs at once then hoping they all pass CI simultaneously
 - ❌ Merging without waiting for ALL CI checks (not just "critical" ones)

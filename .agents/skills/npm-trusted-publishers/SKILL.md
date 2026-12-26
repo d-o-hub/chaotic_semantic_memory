@@ -11,14 +11,15 @@ Comprehensive guide for npm OIDC Trusted Publishing with pre-flight validation, 
 
 When npm publish fails with **E404 Not Found** after OIDC provenance signing:
 
-```
+```text
 npm notice publish Signed provenance statement with source and build information from GitHub Actions
 npm notice publish Provenance statement published to transparency log: https://search.sigstore.dev/?...
 npm error code E404
 npm error 404 Not Found - PUT https://registry.npmjs.org/@scope/package - Not found
 ```
 
-**This is NOT a missing package error** - the OIDC token was generated and provenance was signed. The E404 means npm's Trusted Publisher configuration doesn't match the workflow claims.
+**This is NOT a missing package error** - the OIDC token was generated and provenance was signed. The E404 means npm's
+Trusted Publisher configuration doesn't match the workflow claims.
 
 ### Workflow Filename Mismatch (Most Common)
 
@@ -32,6 +33,7 @@ npm Trusted Publishers verify the OIDC token's workflow claim against the config
 | Actual workflow: `npm-publish.yml` | ✗ E404 error |
 
 **Solution**: Either:
+
 1. Configure Trusted Publisher for `npm-publish.yml` (if that's your workflow)
 2. Publish from `release.yml` only (if Trusted Publisher configured for it)
 3. Configure both workflow filenames (comma-separated or multiple entries)
@@ -42,7 +44,7 @@ Before any release, verify Trusted Publisher configuration:
 
 ### 1. Verify npmjs.com Configuration
 
-```
+```text
 Go to: https://www.npmjs.com/package/@SCOPE/PACKAGE/settings/trusted-publishers
 
 Check:
@@ -109,6 +111,7 @@ See [error-matrix.md](references/error-matrix.md) for the full troubleshooting t
 ### Initial Setup (First-time only)
 
 1. **Create package on npm** (requires one-time token):
+
    ```bash
    # Generate automation token at npmjs.com/settings/tokens
    npm login --registry=https://registry.npmjs.org/
@@ -128,6 +131,7 @@ See [error-matrix.md](references/error-matrix.md) for the full troubleshooting t
      - **Environment**: Leave empty OR set exactly matching workflow
 
 3. **Verify configuration**:
+
    ```bash
    # Check package page shows Trusted Publisher badge
    curl -s https://registry.npmjs.org/@SCOPE/PACKAGE | jq '.versions[-1].provenance'

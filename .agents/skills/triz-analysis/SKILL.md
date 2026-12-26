@@ -6,6 +6,7 @@ description: "Perform systematic contradiction analysis before implementation. U
 # TRIZ Analysis
 
 ## When to Use
+
 - Before implementing solutions to complex problems
 - When you encounter "either/or" tradeoffs
 - When improving one aspect degrades another
@@ -14,15 +15,19 @@ description: "Perform systematic contradiction analysis before implementation. U
 ## Process
 
 ### 1. Define the Ideal Final Result (IFR)
+
 Ask: "What would the solution look like if it solved itself?"
+
 - Define the ideal outcome without constraints
 - Identify what resources already exist
 - Consider how the problem could eliminate itself
 
 ### 2. Identify Technical Contradictions
+
 For each tradeoff, express as: "If I improve A, then B gets worse."
 
 Common software contradictions:
+
 | Improving | Worsens |
 |-----------|---------|
 | Performance | Readability |
@@ -35,13 +40,17 @@ Common software contradictions:
 | Testability | Coupling |
 
 ### 3. Apply Contradiction Matrix
+
 Use `references/principles.md` to map contradictions to inventive principles.
 
 ### 4. Generate Solutions
+
 For each suggested principle, brainstorm specific solutions.
 
 ### 5. Document Findings
+
 Create a TRIZ analysis in `plans/triz/` with:
+
 - Problem statement
 - IFR definition
 - Contradictions identified
@@ -58,6 +67,7 @@ Create a TRIZ analysis in `plans/triz/` with:
 **Contradiction**: Improving speed worsens code simplicity.
 
 **Principles Applied**:
+
 - #1 Segmentation: Split search into configurable strategies
 - #2 Taking out: Extract strategy selection to separate module
 - #10 Preliminary action: Pre-compute selectivity statistics

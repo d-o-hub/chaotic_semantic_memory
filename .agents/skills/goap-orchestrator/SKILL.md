@@ -34,7 +34,7 @@ Work is organized into **waves** — groups of independent actions that can exec
 
 ### Wave Lifecycle
 
-```
+```text
 Wave N: [action-a, action-b, action-c]  ← parallel via swarm
   ├─ agent-1 → feat/action-a → PR #X
   ├─ agent-2 → feat/action-b → PR #Y
@@ -47,9 +47,10 @@ Wave N: [action-a, action-b, action-c]  ← parallel via swarm
 For each wave, dispatch agents using the `actor` tool:
 
 1. **Explore agents** (read-only): audit codebase, find patterns, identify affected files
-2. **General agents** (read-write): implement changes **in their own worktree only** — they do not branch, push, merge, or report conclusions
+2. **General agents** (read-write): implement changes **in their own worktree only** — they do not branch, push, merge,
+   or report conclusions
 
-```
+```text
 # Phase 1: Parallel exploration
 explore-1 → audit action-a affected files
 explore-2 → audit action-b affected files
@@ -141,6 +142,7 @@ verdict.
 | `progress/PROGRESS.md` | Chronological progress notes |
 
 After each action completes:
+
 1. Mark action `status: complete` in `ACTIONS.md`
 2. Update `action_last_completed` in `GOAP_STATE.md` (exactly once, as the last key)
 3. Add learnings to `progress/LEARNINGS.md` if new patterns discovered
@@ -148,6 +150,7 @@ After each action completes:
 ## PR Triage
 
 Before merging, run `./scripts/pr-triage.sh` to check:
+
 - Merge conflict status (fix CONFLICTING first)
 - CI pass/fail/pending counts
 - Recommended merge order

@@ -120,3 +120,17 @@ else
 fi
 
 echo "All tests passed!"
+
+echo "Test 6: the normalizer leaves exactly one trailing newline"
+# `end-of-file-fixer` strips a trailing blank line, and `check-llms-sync.sh` then calls the
+# files stale — the generator must not emit one (issue #1197).
+cp "${SCRIPT_DIR}/normalize_llms.py" "${TEST_DIR}/scripts/normalize_llms.py"
+printf '## Core Documentation\n\nbody text\n\n\n' > "${TEST_DIR}/trailing.txt"
+python3 "${TEST_DIR}/scripts/normalize_llms.py" "${TEST_DIR}/trailing.txt"
+last_bytes="$(tail -c 2 "${TEST_DIR}/trailing.txt" | od -An -tx1 | tr -d ' \n')"
+if [[ "${last_bytes}" == *0a && "${last_bytes}" != *0a0a ]]; then
+    echo "✅ Success (exactly one trailing newline)"
+else
+    echo "❌ Failure (trailing bytes after normalization: ${last_bytes})"
+    exit 1
+fi

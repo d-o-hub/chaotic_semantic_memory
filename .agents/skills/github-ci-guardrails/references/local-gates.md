@@ -20,6 +20,7 @@ find src crates -name '*.rs' -not -path '*/target/*' -exec wc -l {} + | sort -rn
 ## Commitlint
 
 When adding new workspace crates or package scopes, update `commitlint.config.cjs`:
+
 - Add the scope name to `scope-enum` array
 - Valid scopes: singularity, reservoir, framework, persistence, cli, cli-npm, wasm,
   retrieval, embedding, mcp, observability, bridge, duckdb, chaos, memory, core,

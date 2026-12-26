@@ -1,9 +1,11 @@
 # Hard Constraints
 
 - Source files: `<= 500 LOC` each (applies to BOTH `src/` AND `crates/`). Pre-check before every session:
+
   ```bash
   find src crates -name '*.rs' -not -path '*/target/*' -exec wc -l {} + | sort -rn | head -20
   ```
+
 - `SKILL.md` (`.agents/skills/` folder): `<= 250 LOC`; detailed references in `reference/`, `scripts/`, or `assets/`.
 - Use `libsql` (never `turso-client`).
 - Use Tokio async/await for I/O.
@@ -18,9 +20,11 @@
   1. Find an actively maintained alternative crate on crates.io, OR
   2. Fork the archived repo into `d-o-hub/` and maintain it yourself.
   Before adding any dependency, verify its repository is not archived via:
+
   ```bash
   gh repo view <owner>/<repo> --json isArchived,pushedAt
   ```
+
 - **Supply chain advisories must pass** before any release. Run `cargo deny check`
   and address failures (upgrade deps or document ignores in `deny.toml`).
 - **Commitlint scopes must be kept current.** When adding a new workspace crate
@@ -30,6 +34,16 @@
   rewrites (score is scored on the git diff). Prefer kill tests or justified
   `scripts/mutation_test.sh` excludes over path-excluding production modules.
   Pitfalls: `.agents/skills/github-ci-guardrails/references/ci-pitfalls-pr-triage.md`.
+- **Mutation scope is the lib target, so tests and bins cannot cover a mutant.**
+  Logic modified in `src/**` or `crates/**` needs unit assertions in the lib
+  target (`src/**` or crate unit tests) to be mutation-visible; process-level
+  tests in `tests/**` never run under `--lib`, and bin targets (`src/main.rs`,
+  `src/bin/*.rs`) are excluded from that profile for the same reason — `--lib`
+  never builds them, so their mutants can only be reported MISSED (the
+  CLI/integration targets cover them instead). A loop whose exit depends on an
+  arithmetic counter is a mutant-shaped hang — `index += 1` flipped to `-=`
+  never terminates, and a cancelled shard reads as "missing shard evidence";
+  walk an iterator and let any counter serve diagnostics only.
 - **Version numbers must be synchronized across all files before release.**
   Run `scripts/verify-version-sync.sh` to verify. Files checked:
   - `Cargo.toml` - `version = "X.Y.Z"`

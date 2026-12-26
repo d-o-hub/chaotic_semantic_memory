@@ -78,6 +78,7 @@ let framework = ChaoticSemanticFramework::builder()
 | Associations | ~24 bytes/edge | Varies |
 
 Tips:
+
 - Set `max_concepts` to enforce memory ceiling
 - Use `max_associations_per_concept` to limit edges
 - Cache hit rate improves with `concept_cache_size`

@@ -14,8 +14,11 @@ This repository primarily relies on the following tools integrated into Codacy.
 
 ## Rust-Specific Notes
 
-While Codacy runs **Opengrep** for Rust, the primary source for Rust linting in this repository is `cargo clippy`. Codacy findings for Rust should be cross-referenced with `scripts/validate.sh` outputs.
+While Codacy runs **Opengrep** for Rust, the primary source for Rust linting in this repository is `cargo clippy`.
+Codacy findings for Rust should be cross-referenced with `scripts/validate.sh` outputs.
 
 ## Local Analysis Limitations
 
-The local `codacy-analysis` CLI may fail to run certain tools if the required runtimes (e.g., Ruby for SQLint, Java for PMD) are not available in the local environment. Always check the Cloud CLI (`codacy pull-request`) for the definitive list of issues.
+The local `codacy-analysis` CLI may fail to run certain tools if the required runtimes (e.g., Ruby for SQLint, Java for
+PMD) are not available in the local environment. Always check the Cloud CLI (`codacy pull-request`) for the definitive
+list of issues.

@@ -16,7 +16,8 @@ We take security seriously. If you discover a security vulnerability, please rep
 
 ### How to Report
 
-**GitHub Security Advisories**
+#### GitHub Security Advisories
+
 - Go to the repository's **Security** tab
 - Click **Report a vulnerability**
 - Follow the guided process

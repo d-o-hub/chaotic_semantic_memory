@@ -1,22 +1,25 @@
 # Inertial Reservoir
 
-The standard Echo State Network uses a first-order leaky integrator that attenuates past inputs quickly. The **inertial reservoir** adds a second-order momentum term that improves long-range temporal memory retention.
+The standard Echo State Network uses a first-order leaky integrator that attenuates past inputs quickly. The **inertial
+reservoir** adds a second-order momentum term that improves long-range temporal memory retention.
 
 ## Why It Matters
 
 The default reservoir update rule:
 
-```
+```text
 state[t] = (1-α)·state[t-1] + α·tanh(W·state[t-1] + W_in·input)
 ```
 
-decays past inputs at rate α per step, limiting how far back the reservoir "remembers." The inertial extension adds momentum from previous state changes:
+decays past inputs at rate α per step, limiting how far back the reservoir "remembers." The inertial extension adds
+momentum from previous state changes:
 
-```
+```text
 state[t] = (1-α)·state[t-1] + α·tanh(W·state[t-1] + W_in·input) + β·(state[t-1] - state[t-2])
 ```
 
-The β term carries forward the direction of recent state change, allowing the reservoir to retain temporal context over longer input sequences.
+The β term carries forward the direction of recent state change, allowing the reservoir to retain temporal context over
+longer input sequences.
 
 Based on: Zhao et al., "Inertial ESN", Neurocomputing Apr 2026, doi:10.1016/j.neucom.2026.133675
 
@@ -50,7 +53,8 @@ The spectral radius constraint still applies — `with_beta()` does not alter we
 
 ## Backward Compatibility
 
-When `beta = 0.0` (the default), the inertial term evaluates to zero and the reservoir behaves identically to the original first-order dynamics. No API changes are required for existing code.
+When `beta = 0.0` (the default), the inertial term evaluates to zero and the reservoir behaves identically to the
+original first-order dynamics. No API changes are required for existing code.
 
 ## Trade-offs
 

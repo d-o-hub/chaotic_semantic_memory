@@ -1,10 +1,12 @@
 # csm CLI
 
-Command-line interface for [chaotic_semantic_memory](https://github.com/d-o-hub/chaotic_semantic_memory) - AI memory systems with hyperdimensional vectors and chaotic reservoirs.
+Command-line interface for [chaotic_semantic_memory](https://github.com/d-o-hub/chaotic_semantic_memory) - AI memory
+systems with hyperdimensional vectors and chaotic reservoirs.
 
 ## Installation
 
 **Use npx (recommended — no install needed, no permission issues):**
+
 ```bash
 npx @d-o-hub/csm --version
 npx @d-o-hub/csm inject my-concept --database csm_memory.db
@@ -13,6 +15,7 @@ npx @d-o-hub/csm inject my-concept --database csm_memory.db
 `npx` downloads and runs the correct platform binary automatically. No global install required.
 
 **Global install (optional):**
+
 ```bash
 npm install -g @d-o-hub/csm
 ```
@@ -23,6 +26,7 @@ npm install -g @d-o-hub/csm
 > **Do not use `sudo npm install -g`** — this creates root-owned files that cause further issues.
 >
 > Instead, configure a user-writable npm prefix:
+>
 > ```bash
 > npm config set prefix ~/.npm-global
 > export PATH=~/.npm-global/bin:$PATH  # Add to ~/.bashrc or ~/.zshrc to persist
@@ -83,6 +87,7 @@ csm completions bash > ~/.local/share/bash-completion/completions/csm
 ## Platform Support
 
 The CLI binary is downloaded automatically during install for:
+
 - Linux x64
 - Linux arm64
 - macOS x64 (Intel)

@@ -388,7 +388,31 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: move_macos_cli_builds_to_nightly_1189  # 2026-12-26 (#1189, owner option 1): ->
+  action_last_completed: green_markdownlint_and_yamllint_hooks_1197  # 2026-12-26 (#1197, option 1):
+                               #   the two hooks that needed `SKIP` on every commit are green on
+                               #   `main`'s own tree, measured: `markdownlint` reported 8911 findings
+                               #   across 27 rules (not the 7422 MD013 the issue tabulated — MD032/
+                               #   MD022/MD031/MD018/MD038 fired too, and the `--fix` autofix corrupted
+                               #   content in the records: `#1078` became `# 1078`, `src/** or`
+                               #   became `src/**or`), and `yamllint -d {line-length: 120}` reported
+                               #   51 long lines across 7 workflow files, not only `ci.yml`'s 12.
+                               #   `.markdownlint.json` sets the profile (MD013 120 with tables/
+                               #   code_blocks/headings off; MD014/MD018/MD029/MD041 off with the
+                               #   argument recorded in `scripts/markdownlint-gate.sh`), and that
+                               #   wrapper owns the file set for all three call sites (pre-commit
+                               #   `entry`, `validate.sh`, `quality-gates.sh`): the append-only
+                               #   records (`progress/`, `plans/`), `CHANGELOG.md`,
+                               #   `scripts/SCRIPT_CATALOG.md`, `.agents/skills/CATALOG.md` and the
+                               #   agent-client state dirs are out of scope. 722 in-scope findings
+                               #   fixed across 77 files; the two skills the wrapping pushed past the
+                               #   250-line cap moved detail into `references/`
+                               #   (`duplicate-detection.md`, `post-publish-verification.md`);
+                               #   AGENTS.md stayed under its own 200-line rule by pointing rules 4,
+                               #   10, 11, 15 and 20 at the skills that already held the detail.
+                               #   Fixture `scripts/test-markdownlint-gate.sh` (5 cases) runs in
+                               #   `validate.sh`; the workflow wraps are formatting-only, proved by
+                               #   parsing each file before and after and by `bash -n` on every step.
+                               #   Prior: move_macos_cli_builds_to_nightly_1189 (#1189, owner option 1, 2026-12-26) ->
                                #   `Build CLI (macos-arm64|x64)` left `ci.yml`'s `build-cli-cross`
                                #   matrix for `.github/workflows/cli-macos-nightly.yml` (nightly
                                #   05:00 UTC cron + `workflow_dispatch`, `fail-fast: false` so one

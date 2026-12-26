@@ -2,7 +2,7 @@
 
 ## Overview
 
-```
+```text
 ┌─────────────────────────────────────────────────────────┐
 │                    ChaoticSemanticFramework              │
 │  ┌─────────────┐  ┌─────────────┐  ┌─────────────────┐  │
@@ -44,7 +44,8 @@ Concept storage and semantic search:
 
 - HashMap-based concept storage
 - Association graph (weighted edges)
-- Zero-allocation query cache using `RwLock<QueryCache>` on `NamespaceState` and returning `Arc<[(String, f32)]>` for similarity queries
+- Zero-allocation query cache using `RwLock<QueryCache>` on `NamespaceState` and returning `Arc<[(String, f32)]>` for
+  similarity queries
 - Rayon-parallel similarity search
 
 ### Framework (`framework.rs`)
@@ -60,7 +61,7 @@ High-level async orchestration:
 
 ### Concept Injection
 
-```
+```text
 inject_concept(id, vector)
     → Singularity::inject(id, vector)
     → Persistence::save_concept(id, vector) [if enabled]
@@ -68,7 +69,7 @@ inject_concept(id, vector)
 
 ### Semantic Query
 
-```
+```text
 probe(vector, top_k)
     → Singularity::find_similar(vector, top_k)
     → Returns Vec<(id, similarity)>
@@ -76,7 +77,7 @@ probe(vector, top_k)
 
 ### Temporal Processing
 
-```
+```text
 process_sequence(inputs)
     → Reservoir::reset()
     → Reservoir::step(input) for each input

@@ -173,7 +173,10 @@ jobs:
           printf 'release eligibility: %s (release-worthy=%s total-commits=%s force=%s)\n' \
             "$eligible" "$release_worthy" "$commits" "$FORCE_RELEASE"
           if [ "$bump" = "held-rename" ]; then
-            printf "hold: rename-confirmation — a rename of a shipped surface since the last release tag awaits human confirmation, so no version is proposed. Confirm it by landing a commit with a \`Rename-Confirmed:\` trailer (or a \`!\` breaking subject) on the renaming commit; the next gate then derives the breaking bump.\n"
+            printf "hold: rename-confirmation — a rename of a shipped surface since the last release tag "\
+              "awaits human confirmation, so no version is proposed. Confirm it by landing a commit "\
+              "with a \`Rename-Confirmed:\` trailer (or a \`!\` breaking subject) on the renaming "\
+              "commit; the next gate then derives the breaking bump.\n"
           fi
       - name: Apply the bump
         # Only a real bump reaches here. `none` has nothing to apply, `pending`
@@ -301,9 +304,12 @@ jobs:
           elif [ "$bump" = "pending" ]; then
             survivor="superseded by \`v${current}\`, which is already on \`main\` and is what the \`ship\` job tags"
           elif [ "$bump" = "pending-release" ]; then
-            survivor="held: \`${BASIS}\` is tagged but its release has not published yet, so no version is proposed on top of it until it does"
+            survivor="held: \`${BASIS}\` is tagged but its release has not published yet, so no "\
+              "version is proposed on top of it until it does"
           elif [ "$bump" = "held-rename" ]; then
-            survivor="held: a rename of a shipped surface since \`${BASIS}\` awaits human confirmation, so no version is proposed until a \`Rename-Confirmed:\` trailer or a breaking marker lands with it"
+            survivor="held: a rename of a shipped surface since \`${BASIS}\` awaits human "\
+              "confirmation, so no version is proposed until a \`Rename-Confirmed:\` trailer or a "\
+              "breaking marker lands with it"
           else
             survivor="stale: no release is derivable from the commits now on \`main\`"
           fi
@@ -312,7 +318,7 @@ jobs:
           # (`release/v<major>.<minor>.<patch>`), so a human branch such as
           # `release/v2-docs` is never closed here. One page, bound at 100.
           owned="$(gh pr list --state open --limit 100 --json number,headRefName \
-            --jq '.[] | select(.headRefName | test("^release/v[0-9]+[.][0-9]+[.][0-9]+$")) | "\(.number) \(.headRefName)"')"
+            --jq '.[] | select(.headRefName|test("^release/v[0-9]+[.][0-9]+[.][0-9]+$"))|"\(.number) \(.headRefName)"')"
           while read -r number head; do
             # An empty listing still yields one blank line here, which is not a
             # proposal: nothing to close.

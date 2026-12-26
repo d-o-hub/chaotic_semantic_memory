@@ -4,7 +4,7 @@
 
 ### Workspace Extraction (Ordered by Dependency)
 
-```
+```text
 #364: csm-embedding extraction (has jules label)
   └─→ #365: csm-memory extraction (depends on csm-core-lib)
        └─→ #366: csm-retrieval extraction

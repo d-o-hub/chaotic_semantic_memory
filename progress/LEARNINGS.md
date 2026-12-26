@@ -2000,3 +2000,28 @@ and each shard's missed.txt even when all shard jobs pass. Run 50284350579 caugh
   job. Deleting the workflow would have dropped that; keeping it costs nothing and keeps the one-shot guard's
   fixture green. When you remove the subject of a guard, enumerate the *other* inputs it was widened to
   serve before removing the guard.
+- **A hook is red for every rule it knows, not the rule the issue tabulated (2026-12-26, #1197):** the issue
+  measured MD013 on six files and concluded "wrap `ci.yml`, exempt the records". The same binary reported 8911
+  findings across 27 rules and 51 long YAML lines across 7 workflows, so the recommended option would have
+  left the hook red for six files and every structural rule. Reproduce the reported command, then run the tool
+  over the whole tree before sizing the fix: an issue's table is a sample of the symptom, never the scope.
+- **`markdownlint --fix` is an instrument with a safety class (2026-12-26, #1197):** on prose it rewrote
+  `#1078's` to `# 1078's` (MD018 cannot tell an issue reference at column 1 from an `#heading`), `src/** or`
+  to `src/**or` (MD038), `$ csm watch` to `csm watch` (MD014) and re-indented the bare YAML in `GOAP_STATE.md`.
+  Run the autofixer with the rules that reinterpret text disabled, then prove the pass content-neutral by
+  comparing each file to `HEAD` with all whitespace stripped — a check that caught all four.
+- **Three call sites for one lint is how a gate drifts (2026-12-26, #1197):** the hook carried
+  `--ignore node_modules --ignore target` inline, `validate.sh` built its own file list with `find`, and
+  `quality-gates.sh` preferred `markdownlint-cli2` — three answers to "what does this repository lint". One
+  wrapper script that owns the file set (and a fixture asserting the *set*, not just the exit code) is the fix;
+  the hook can keep its pinned environment by overriding `entry` alone.
+- **A formatter can push a file past a cap its own gate enforces (2026-12-26, #1197):** wrapping long lines
+  took two `SKILL.md` files from 249/246 to 274/280 against `validate-skill-format.sh`'s 250-line limit, and
+  AGENTS.md from 100 to 217 against its own rule 2. Line-count budgets are a second constraint on any
+  reformatting pass — run the LOC gates in the same pass, not after.
+- **A formatter change breaks fixtures that assert a line *shape* (2026-12-26, #1197):** wrapping `release.yml` to 120
+  columns turned `CRATES_PUBLISHED="a b c"` into `CRATES_PUBLISHED="a b c"` + `CRATES_PUBLISHED+="d e"`, and the
+  verify-release fixture's `re.search(r'^CRATES_PUBLISHED="([^"]*)"')` then reported the crate sets as divergent — the
+  set was identical, the *spelling* was not. Before reflowing a file, grep the fixtures and gates that read it for
+  single-line regexes, and make them accumulate the continuation form rather than pinning the layout. Same family as
+  the LOC caps: a reformat has second-order constraints in every consumer, not only in the linter.

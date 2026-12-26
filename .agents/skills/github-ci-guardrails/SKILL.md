@@ -37,10 +37,12 @@ description: Validate merge readiness with atomic commits and GitHub Actions che
    red self-heals only on the *next* merge (the push range then starts at the bad commit and drops it), so
    main can sit red and refuse every dependent `workflow_run` — release and pre-release gate included.
 4. **Measure the squash subject the title will produce, before merging** — the step 3 lint never sees it:
+
    ```bash
    N=963
    scripts/check-squash-subject-length.sh "$N" "$(gh pr view "$N" --json title -q .title)"   # exit 1 = retitle
    ```
+
    `ci.yml` runs the same script on every `pull_request`, so a retitle after the last run is unmeasured
    until the pre-merge rebase re-triggers it — which is when the check belongs.
 5. Validate GitHub checks with `references/gh-ci-truth.md`.
@@ -113,7 +115,7 @@ step. Detail: `references/gh-ci-truth.md` § "Answer three questions…".
 
 Green checks + `MERGEABLE` can still read `mergeStateStatus: BLOCKED`: the branch ruleset gates too, and
 its non-status rules are invisible to `gh pr checks` — this repo's ruleset also carries `code_scanning`
-+ `code_quality`, so a pending CodeQL analysis holds `BLOCKED` after every required context is green
+`code_quality`, so a pending CodeQL analysis holds `BLOCKED` after every required context is green
 (2026-10-17, #909). `gh pr checks --watch` is not a reliable long poll (it died mid-run on a TLS
 handshake timeout; exit 1 = client error, not a verdict) — snapshot with `--json name,bucket` or the
 check-runs API in a bounded loop. Recipes and the measured state: `references/gh-ci-truth.md`.

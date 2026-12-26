@@ -13,7 +13,8 @@ This harness is a **closed control loop** for agents and humans:
 | **Feedforward (guides)** | What to do *before* coding — constraints, GOAP plan, skills | Inferential (direction) |
 | **Feedback (sensors)** | What fires *after* coding — fmt, clippy, deny, tests, arch | Computational (always trust) |
 
-Sensors are **fail-closed**: a red sensor blocks commit/PR until fixed. Agents must not suppress sensors with blanket `#[allow(...)]` or skip gates.
+Sensors are **fail-closed**: a red sensor blocks commit/PR until fixed. Agents must not suppress sensors with blanket
+`#[allow(...)]` or skip gates.
 
 ```bash
 # Primary agent entrypoint (structured HARNESS VIOLATION output)
@@ -60,7 +61,8 @@ AGENTS.md / skills                     LOC + ADR parity      (never push main)
 1. **Plan** — Load `plans/GOAP_STATE.md` + `plans/ACTIONS.md`; scope from uncommitted diff.
 2. **Implement** — Feature branch only; match style; read before edit (`AGENTS.md`).
 3. **Validate** — `./scripts/harness-check.sh all` then `./scripts/validate.sh`.
-4. **PR** — Branch → roast code and workflow impact (skills, `AGENTS.md`, `HARNESS.md`, guardrails, GitHub workflows) → create PR → verify CI on the exact head → merge only after the roast verdict is recorded. **Never push `main`.**
+4. **PR** — Branch → roast code and workflow impact (skills, `AGENTS.md`, `HARNESS.md`, guardrails, GitHub workflows) →
+   create PR → verify CI on the exact head → merge only after the roast verdict is recorded. **Never push `main`.**
 
 Skills: `goap-planning`, `rust-development`, `testing-validation`, `git-workflow`, `github-ci-guardrails`, `pr-roast-triage`.
 
@@ -76,7 +78,8 @@ sensor red  →  structured error  →  minimal fix  →  re-run sensor  →  gr
 2. Read **`AGENT FIX HINT:`** line and the failure body.
 3. Apply the **smallest** fix (no drive-by refactors).
 4. Re-run **that** sensor only, then `all` before claiming done.
-5. If the same sensor fails **>2 times** in a session → update a feedforward guide (AGENTS.md, skill, hard-constraints) so it cannot recur (`learn` skill / compound engineering).
+5. If the same sensor fails **>2 times** in a session → update a feedforward guide (AGENTS.md, skill, hard-constraints)
+   so it cannot recur (`learn` skill / compound engineering).
 
 ---
 

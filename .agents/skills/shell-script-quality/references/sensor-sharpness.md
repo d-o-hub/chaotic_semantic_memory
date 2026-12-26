@@ -76,7 +76,7 @@ manifest itself which files *must* have been read: cross-check `[workspace] memb
 expanded the way cargo expands it, against the discovered set, and refuse (exit 2) on a
 declared member that is missing.
 
-```
+```text
 a declared workspace member has no manifest among those discovered: target/x/Cargo.toml
 — discovery was blind, so this is not a verdict
 ```

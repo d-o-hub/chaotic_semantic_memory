@@ -42,12 +42,14 @@ cargo clean
 ```
 
 **Version must match in:**
+
 - `Cargo.toml` - `version = "X.Y.Z"`
 - `wasm/package.json` - `"version": "X.Y.Z"`
 - Test fixtures (grep `"version":` in tests/ and examples/)
 - npm registry (after publishing WASM package)
 
 ## Release Checklist
+
 1. Update version in `Cargo.toml` and `wasm/package.json`
 2. Run `./scripts/verify-version-sync.sh`
 3. Build WASM: `cargo build --target wasm32-unknown-unknown --release --features wasm`
@@ -70,16 +72,22 @@ tests. It is a Cargo-only development path, not a substitute for either gate.
 
 ## CI Gate Semantics
 
-- `workflow_run` cannot filter events by conclusion. An `always()` summary step must treat an unsuccessful upstream run as “no verdict,” not as failure caused by skipped dependents; see `.github/workflows/pre-release-gate.yml` and `scripts/pre-release-gate-summary.sh`.
-- When Cargo Audit and Cargo Deny share a RustSec ignore policy, keep `.cargo/audit.toml` and `deny.toml` in parity with `scripts/check-audit-ignore-parity.sh`, gated by `scripts/validate.sh`.
+- `workflow_run` cannot filter events by conclusion. An `always()` summary step must treat an unsuccessful upstream run
+  as “no verdict,” not as failure caused by skipped dependents; see `.github/workflows/pre-release-gate.yml` and
+  `scripts/pre-release-gate-summary.sh`.
+- When Cargo Audit and Cargo Deny share a RustSec ignore policy, keep `.cargo/audit.toml` and `deny.toml` in parity with
+  `scripts/check-audit-ignore-parity.sh`, gated by `scripts/validate.sh`.
 
 ## CLI Surface Lock (ADR-0066)
 
 After touching `src/cli/**` or `src/bin/csm.rs`:
+
 ```bash
 cargo test --test cli_parity --features cli   # 2 smoke tests, must pass
 ```
+
 Always test against the **built** binary, not the installed one:
+
 ```bash
 cargo build --bin csm --features cli --quiet
 ./target/debug/csm --help                     # source truth
@@ -90,6 +98,7 @@ cargo build --bin csm --features cli --quiet
 ```bash
 ./scripts/check-adr-parity.sh                 # errors on missing, warns on orphans
 ```
+
 Run before any ADR-related PR; integrated into `scripts/validate.sh`.
 
 ## Plan Archive Manifest ↔ Disk Parity (#831)
@@ -97,6 +106,7 @@ Run before any ADR-related PR; integrated into `scripts/validate.sh`.
 ```bash
 ./scripts/check-archive-manifest.sh           # errors on unlisted files and stale rows
 ```
+
 Every file under `plans/.archive/` needs a row in `plans/ARCHIVE_MANIFEST.md`, and every
 row needs a file. Run after archiving (including `plans-manager.sh archive adr`);
 integrated into `scripts/validate.sh`.
@@ -104,17 +114,20 @@ integrated into `scripts/validate.sh`.
 ## Jules Delegation (Long-Running Actions)
 
 For `plans/ACTIONS.md` actions with `cost ≥ 12`, hand off to Jules:
+
 ```bash
 gh issue create --label jules \
     --title "Wave XX: <ADR-NNNN> <summary>" \
     --body "<context, current state, TODO checklist, acceptance criteria>"
 ```
+
 Then mark the action `status: delegated` with `jules_issue: <num>`. See the
 `jules-orchestration` skill.
 
 ## Documentation Link Check
 
 Validate links, commands, and version references in docs:
+
 ```bash
 scripts/check-docs-links.sh # Quick check (links + versions)
 scripts/check-docs-links.sh --fix # Auto-fix version mismatches
@@ -124,22 +137,27 @@ scripts/check-docs-links.sh --check-urls # Full URL validation
 ## Pre-Release Validation
 
 Run before every git tag / release:
+
 ```bash
 ./scripts/pre-release-validate.sh # Full validation
 ./scripts/pre-release-validate.sh --skip-bench # Skip benchmarks (faster)
 ```
 
 ## Auto-generate AI docs
+
 ```bash
 scripts/gen-llms-txt.sh # generates llms.txt and llms-full.txt
 ```
+
 This runs automatically on post-commit when source files change.
 
 ## Performance Gate
+
 ```bash
 cargo bench --bench benchmark -- --save-baseline main
 cargo bench --bench benchmark -- --baseline main
 ```
+
 Target: `reservoir_step_50k < 100μs`
 
 ## Perf PR Evidence (ADR-0095)
@@ -157,14 +175,17 @@ gh pr view <n> --json mergeable,mergeStateStatus   # want MERGEABLE + CLEAN
 Full checklists: the `benchmarking-perf` skill (author side) and `github-ci-guardrails` (merge side).
 
 ## Commit Format
+
 Use Conventional Commits (see `git-workflow` skill):
-```
+
+```text
 <type>(<scope>): <description>
 
 <body>
 ```
 
 ## CLI Commands
+
 ```bash
 # Ingest content into memory
 csm index-jsonl <file.jsonl>     # Index JSONL file
@@ -184,10 +205,12 @@ csm import backup.json
 ```
 
 ## Memory Storage Paths
+
 - **git-local mode** (default): `.csm/memory.db` in repo root
 - **Custom path**: Set `CSM_DB_PATH` environment variable
 
 ## Skill Management Scripts
+
 ```bash
 # Setup symlinks for skills in ~/.claude/skills/
 ./scripts/setup-skills.sh
@@ -203,6 +226,7 @@ csm import backup.json
 ```
 
 ## Validation Scripts
+
 ```bash
 # Validate GitHub Actions use SHA-pinned actions
 ./scripts/validate-github-actions-shas.sh
@@ -218,6 +242,7 @@ source scripts/lib/lint_cache.sh
 ```
 
 ## Automation Scripts
+
 ```bash
 # Self-fix loop - run validation and auto-fix issues
 ./scripts/self-fix-loop.sh

@@ -3810,3 +3810,71 @@ here (actionlint is not installed in this sandbox) and is reported as unrun rath
 
 Left open, owner-only: **#1070** — revoke the legacy `CARGO_REGISTRY_TOKEN` and observe one further tagged
 release publishing 9/9 crates through OIDC. Neither half is a diff, so it cannot become a PR.
+
+## 2026-12-26 — #1197: the markdownlint and yamllint hooks are green on `main`'s own tree
+
+Measured first, and the issue's table was the smaller half of it. `markdownlint-cli` 0.44.0 (the version the
+hook's own environment installs) reported **8911 findings across 27 rules** on `HEAD` — MD013's 7422 was joined
+by MD032 (498), MD022 (449), MD040 (65), MD047 (56), MD031 (55), MD018 (48) and 19 more — and
+`yamllint --strict -d '{rules: {line-length: {max: 120}}}'` reported **51** long lines across **7** files
+(`release.yml` 16, `ci.yml` 12, `dependabot-auto-merge.yml` 12, `auto-release.yml` 4, `benchmark-ci.yml` 3,
+`pre-release-gate.yml` 2, `fuzz.yml` 1, `docs/architecture/context.yaml` 1), not `ci.yml`'s 12 alone. So option
+1's "wrap `ci.yml` and exempt the records" would have left the hook red for six more files and for every
+non-MD013 rule: this landed the whole reduction instead.
+
+`markdownlint --fix` is not a safe instrument here: run over the tree it rewrote prose in the records —
+`#1078's` became `# 1078's` (MD018 read the issue reference as a heading missing a space), `src/** or` became
+`src/**or` (MD038), `$ csm watch` lost its prompt (MD014), and the bare YAML in `GOAP_STATE.md` was
+re-indented. The fix pass therefore ran with those rules disabled, and MD014/MD018/MD029/MD041 are off in
+`.markdownlint.json` with the argument for each written into `scripts/markdownlint-gate.sh`'s header — the
+one place a reader will find them next to the rule that needed the argument.
+
+The gate is one wrapper, not three flag sets: `scripts/markdownlint-gate.sh` applies `.markdownlint.json` to
+109 files and skips `progress/`, `plans/` (append-only records, bare YAML state, frozen ADRs), `CHANGELOG.md`
+and `scripts/SCRIPT_CATALOG.md` (generated), `.agents/skills/CATALOG.md` (generated) and the agent-client
+state dirs. The pre-commit hook keeps its pinned `markdownlint-cli` environment and only overrides `entry`;
+`validate.sh` and `quality-gates.sh` call the same wrapper, so the three cannot drift. 722 in-scope findings
+were fixed across 77 files, and 51 YAML lines wrapped.
+
+Verification: `pre-commit run markdownlint --all-files` and `pre-commit run yamllint --all-files` both
+`Passed` (the hook environment built from the pin, not from a local install); `scripts/markdownlint-gate.sh`
+exit 0 over 109 files; `scripts/test-markdownlint-gate.sh` 5/5 (tree-wide run skips records and the generated
+files, absolute staged paths filtered the same way, an all-records commit reports an empty in-scope set,
+findings propagate, a missing `markdownlint` is an explicit non-pass); `yamllint` clean over all 51 formerly
+long lines; every wrapped workflow re-parsed with PyYAML and compared to `HEAD` (structure identical, three
+jq/word-list lines differ only by whitespace jq ignores or by an appended second assignment) and every `run:`
+block passes `bash -n` except the PowerShell step, which `bash` cannot parse by construction; `actionlint`
+1.7.12 reports only the two pre-existing `concurrency.queue` parse limits; `validate-workflows.sh --check`
+went from 27 lint warnings on `HEAD` to 24 with 0 errors; `check-docs-links.sh`, `validate-skill-format.sh`,
+`check-archive-manifest.sh`, `check-adr-parity.sh`, `check-llms-sync.sh` (regenerated `llms.txt`/
+`llms-full.txt`), `check-skill-catalog.sh`, `check-script-catalog.sh` (regenerated) and
+`check-goap-queue-issues.sh` all pass.
+
+Two skills crossed the 250-line `SKILL.md` cap once wrapped (pr-roast-triage 249 → 274, release-management 246
+→ 280), so their least-coupled sections moved to `references/duplicate-detection.md` and
+`references/post-publish-verification.md` with pointers left behind (236 / 226 lines). AGENTS.md crossed its
+own 200-line rule the same way; rules 4, 10, 11, 15 and 20 now point at the skills and `agents-docs/` pages
+that already carried the detail, with the one paragraph that was *only* in AGENTS.md (#763's bench-input
+blindness, the bin-target/counter-loop mutation traps) moved into `benchmarking-perf` and
+`agents-docs/hard-constraints.md` — it ends at 200 lines.
+
+Two pre-existing hook defects were found and are **not** in this diff, with the measurement that keeps them out:
+`.github/ISSUE_TEMPLATE/{bug_report,feature_request}.yml` are the `.md` templates saved under a `.yml`
+extension (front matter, then a `---` document separator, then markdown headings), so `check-yaml` fails on
+either the moment it is staged — converting or deleting them is an owner decision about the issue-template
+surface, not a formatting fix. And `trailing-whitespace`/`end-of-file-fixer` currently rewrite ~237 files on
+`--all-files`; neither needs `SKIP`, because pre-commit re-stages the fix and the commit proceeds, so that
+churn stays out of a diff this size.
+
+**CI round on the first push (run 51971402814):** `lint` red, everything else green (`test`, `mutation-test`, `Cargo
+Deny`, `commitlint`, `Build CLI *`, CodeQL/Sonar/Codacy). One case, one cause:
+`FAIL the publish job and the verifier cover the same crate set` — `scripts/test-verify-release-step.sh` read
+`CRATES_PUBLISHED="…"` out of `release.yml` with a single-line regex, and the 120-column gate had forced that
+assignment to continue with `CRATES_PUBLISHED+="…"`. The extractor now accumulates every assignment in order and still
+fails on a set that genuinely drifts; the fixture is 117/117 locally. Since `validate.sh` aborts at the first failure,
+every stage after that line was run by hand here as well (`validate-skill-format`, `validate-skills`,
+`test-skill-catalog-gate`, `check-shared-conventions`, `test-workspace-version-edges`, `test-validate-llm-context`,
+`check-adr-parity`, `check-actionlint`, `test-validate-workflows`, `test-quality-gates`, `test-goap-queue-issues`,
+`check-audit-ignore-parity`, `check-bundled-ignore-reason`, and the eleven workflow-reading fixtures that name
+`ci.yml`/`release.yml`/`pre-publish` files) — all pass; `test-skill-memory-doc` needs a built `target/debug/csm` and is
+reported as unrun here, not passed.

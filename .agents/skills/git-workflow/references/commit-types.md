@@ -30,7 +30,8 @@
 ## Examples
 
 ### Simple feature
-```
+
+```text
 feat(reservoir): add SIMD-accelerated cosine similarity
 
 Use std::simd::u128x2 for parallel word operations.
@@ -38,7 +39,8 @@ Improves batch similarity throughput by 3x.
 ```
 
 ### Breaking change
-```
+
+```text
 fix(persistence): enforce foreign key constraints
 
 Enable PRAGMA foreign_keys = ON for all connections.
@@ -47,7 +49,8 @@ BREAKING CHANGE: existing databases without FK support may fail
 ```
 
 ### Multiple changes
-```
+
+```text
 perf(hyperdim,framework): optimize batch operations
 
 - Use par_chunks for hypervector bundling
@@ -56,7 +59,8 @@ perf(hyperdim,framework): optimize batch operations
 ```
 
 ### Documentation
-```
+
+```text
 docs(adr): add ADR-0013 for SIMD hypervector operations
 
 Documents decision to use std::simd for vectorized ops.

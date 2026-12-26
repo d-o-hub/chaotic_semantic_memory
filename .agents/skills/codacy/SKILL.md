@@ -81,7 +81,8 @@ paths may be a real finding rather than a false positive.
 ## Key Constraints
 
 - **resultDataId**: Always use the numeric `resultDataId` for CLI suppressions. The `hash` is NOT supported for this operation.
-- **Cloud Source of Truth**: Local analysis is a subset. If the Cloud dashboard shows issues not found locally, the Cloud results are authoritative.
+- **Cloud Source of Truth**: Local analysis is a subset. If the Cloud dashboard shows issues not found locally, the
+  Cloud results are authoritative.
 - **Ignore Reason**: Suppressions require a valid `--ignore-reason` (e.g., `FalsePositive`, `Won't Fix`).
 
 ## References

@@ -53,16 +53,20 @@ Automated CI failure remediation with iterative repair attempts.
 ## Step-by-Step Execution
 
 ### 1. Detect Failure
+
 ```bash
 gh run list --limit 1 --json conclusion,status,databaseId
 gh run view <run-id> --log-failed
 ```
 
 ### 2. Classify Error
+
 Parse logs for known patterns. Map to fix strategy.
 
 ### 3. Apply Fix
+
 Execute appropriate remediation based on classification:
+
 - **shellcheck**: `shellcheck -f diff script.sh | git apply`
 - **clippy**: Address specific warnings with code changes
 - **test**: Analyze failure, modify test or code
@@ -81,6 +85,7 @@ Review the SHA and target before confirming; a token for another branch or SHA
 does not authorize the push.
 
 ### 5. Monitor
+
 ```bash
 gh run watch --exit-status
 ```
@@ -105,6 +110,7 @@ never treat the refusal as a transient network error.
 ## Escalation Criteria
 
 Stop the loop and escalate when:
+
 - Iteration count exceeds `MAX_ITERATIONS`
 - Error type is unclassifiable
 - Fix requires architectural change
@@ -131,7 +137,8 @@ Agent: [Self-Fix Loop activated]
 - Refuse `main` and detached HEAD before any commit or remote operation.
 - Require a clean unstaged/untracked worktree; commit only operator-staged files.
 - Require an exact remote/branch/SHA confirmation before each push.
-- A remote/branch/SHA mismatch is a hard stop: do not push, bypass the refusal, or skip hooks/CI. Reinspect the exact target and require matching confirmation before any later push attempt.
+- A remote/branch/SHA mismatch is a hard stop: do not push, bypass the refusal, or skip hooks/CI. Reinspect the exact
+  target and require matching confirmation before any later push attempt.
 - Never use `git add -A`, force-push, or auto-rebase.
 - Never skip CI with `--no-verify`.
 - Always create new commits (never amend existing).

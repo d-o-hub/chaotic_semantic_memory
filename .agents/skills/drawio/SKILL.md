@@ -86,7 +86,7 @@ Map actions from `plans/ACTIONS.md`:
 
 ### Option 2: MCP Server (if available)
 
-```
+```text
 # Use drawio MCP server for programmatic generation
 # Requires MCP access configured in session
 ```

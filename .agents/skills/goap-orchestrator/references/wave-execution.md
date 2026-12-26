@@ -7,7 +7,7 @@ Multi-agent wave execution pattern for GOAP orchestrator.
 A wave is a group of independent actions that can execute in parallel.
 Each action gets its own feature branch and PR.
 
-```
+```text
 Wave N
 ├─ Action A (cost 3, independent)     → agent-1
 ├─ Action B (cost 5, independent)     → agent-2
@@ -21,7 +21,7 @@ Wave N
 
 Spawn explore agents to audit affected files before implementation:
 
-```
+```text
 explore-1: "Find all files affected by action A. Report file paths,
             line numbers, and current state."
 explore-2: "Find all files affected by action B. Report file paths,
@@ -32,7 +32,7 @@ explore-2: "Find all files affected by action B. Report file paths,
 
 Spawn general agents for independent actions:
 
-```
+```text
 general-1: "Implement action A on branch feat/action-a.
             Context from explore-1: [findings]"
 general-2: "Implement action B on branch feat/action-b.
@@ -42,6 +42,7 @@ general-2: "Implement action B on branch feat/action-b.
 ### Step 3: Validate Phase (per-agent)
 
 Each agent runs before completing:
+
 - `cargo check --all-features --quiet`
 - `cargo test --all-features --quiet`
 - `cargo clippy --quiet -- -D warnings`
@@ -50,6 +51,7 @@ Each agent runs before completing:
 ### Step 4: PR Phase (sequential)
 
 Create PRs in dependency order:
+
 1. Independent PRs first (A, B)
 2. Wait for CI green
 3. Merge in order: A → rebase C → merge C
@@ -57,7 +59,7 @@ Create PRs in dependency order:
 
 ## Merge Order Algorithm
 
-```
+```text
 function mergeOrder(actions):
     ready = actions where all preconditions are met
     merged = []
@@ -83,6 +85,7 @@ function mergeOrder(actions):
 ## Error Recovery
 
 If an agent fails:
+
 1. Log the error in `progress/LEARNINGS.md`
 2. Create a new task for manual review
 3. Continue with independent actions

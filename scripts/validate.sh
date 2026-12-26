@@ -347,30 +347,13 @@ echo "==> Optional ShellCheck diagnostic"
 echo "==> ShellCheck dependency fixture"
 "${SCRIPT_DIR}/test-run-shellcheck-optional.sh"
 
-# Markdownlint for all markdown files (optional - only if installed)
-# Supports both markdownlint-cli (npm) and mdl (ruby)
-if command -v markdownlint >/dev/null 2>&1; then
-  echo "==> Markdownlint (markdownlint-cli)"
-  MARKDOWN_FILES=$(find . -name '*.md' -type f -not -path './node_modules/*' -not -path './.git/*')
-  if [[ -n "${MARKDOWN_FILES}" ]]; then
-    markdownlint "${MARKDOWN_FILES}"
-    echo "ok: all markdown files pass markdownlint"
-  else
-    echo "skip: no markdown files found"
-  fi
-elif command -v mdl >/dev/null 2>&1; then
-  echo "==> Markdownlint (mdl)"
-  MARKDOWN_FILES=$(find . -name '*.md' -type f -not -path './node_modules/*' -not -path './.git/*')
-  if [[ -n "${MARKDOWN_FILES}" ]]; then
-    mdl --style all "${MARKDOWN_FILES}"
-    echo "ok: all markdown files pass mdl"
-  else
-    echo "skip: no markdown files found"
-  fi
-else
-  echo "skip: markdownlint not installed (optional)"
-  echo "      Install with: npm install -g markdownlint-cli || gem install mdl"
-fi
+# Markdownlint over the profile and the file set the pre-commit hook uses — one wrapper,
+# not a second opinion (issue #1197). The fixture runs too, so a filter that silently
+# drops every file reads as red here rather than as a clean pass.
+echo "==> Markdownlint (markdownlint-cli, .markdownlint.json)"
+"${SCRIPT_DIR}/markdownlint-gate.sh"
+echo "==> Markdownlint gate fixture"
+"${SCRIPT_DIR}/test-markdownlint-gate.sh"
 
 # CHANGELOG structure — a version section must not declare one release-type heading twice.
 # version-integrity.yml runs the checker only when a PR touches CHANGELOG.md, so a PR that

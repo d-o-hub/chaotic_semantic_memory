@@ -19,7 +19,8 @@ Key patterns recorded from iterations (see @progress/LEARNINGS.md for full histo
 
 - Dense `Array2<f32>` for 50k×50k reservoir is infeasible (~10 GB). CSR with k=64 reduces to ~25 MB.
 - `HVec10240::permute()` with `bit_shift == 0` causes undefined behavior — must guard
-- `Arc<RwLock<Connection>>` for libsql is unsafe under tokio. Per-operation `connect()` is cheap and eliminates Send/Sync risks
+- `Arc<RwLock<Connection>>` for libsql is unsafe under tokio. Per-operation `connect()` is cheap and eliminates
+  Send/Sync risks
 - Always use `f32::total_cmp()` for similarity sorting — `partial_cmp().unwrap()` panics on NaN
 - `Vec<Vec<(usize, f32)>>` incurs substantial allocator overhead; contiguous CSR buffers are faster
 - For large sparse reservoirs, memory locality can dominate runtime more than arithmetic throughput
@@ -39,7 +40,8 @@ Key patterns recorded from iterations (see @progress/LEARNINGS.md for full histo
 - Do not relax spectral-radius guardrails to chase speed
 - Do not pool connections for local SQLite (no benefit, adds overhead)
 - Do not make versioning mandatory (should be opt-in)
-- Do not create multiple scripts with overlapping functionality — merge related scripts (e.g., version checking into link checking)
+- Do not create multiple scripts with overlapping functionality — merge related scripts (e.g., version checking into
+  link checking)
 - Do not use archived GitHub repositories as dependencies — always find an active alternative or fork and maintain
 - Do not hardcode version numbers in test fixtures or examples — use current version or verify sync
 - **Do not use inject_text() when you need to retrieve the original text later** — use inject_text_with_metadata() instead
@@ -47,6 +49,7 @@ Key patterns recorded from iterations (see @progress/LEARNINGS.md for full histo
 ## Learning Loop
 
 After each iteration:
+
 1. Record what worked in @progress/LEARNINGS.md.
 2. Record progress in @progress/PROGRESS.md.
 3. Update module LOC counts.

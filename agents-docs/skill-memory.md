@@ -19,7 +19,8 @@ Path:
 
 ### `memory-lifecycle-verification`
 
-Use before release or when onboarding memory behavior into another codebase. This skill is the portability and correctness contract.
+Use before release or when onboarding memory behavior into another codebase. This skill is the portability and
+correctness contract.
 
 Path:
 

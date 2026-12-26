@@ -3,6 +3,7 @@
 These patterns mirror DeepSource's Rust analyzer rules and repository clippy lints. Violations block CI.
 
 ## 1. Construct Directly in `Default::default()`
+
 ```rust
 // ✅ CORRECT: default() constructs the struct directly; new() delegates to default()
 impl Default for FrameworkBuilder {
@@ -29,6 +30,7 @@ impl Default for FrameworkBuilder {
 ```
 
 ## 2. Use `.map_or()` / `.is_some_and()` instead of `.map().unwrap_or()`
+
 ```rust
 // ✅ CORRECT
 concepts.get(id).is_some_and(|c| filter.matches(&c.metadata))
@@ -40,6 +42,7 @@ value.map(|s| s.to_string()).unwrap_or_else(|| default())
 ```
 
 ## 3. Clippy Lints Enforcing These
+
 | Pattern | Clippy Lint | Active? |
 |---------|-------------|---------|
 | `.map(f).unwrap_or(g)` | `clippy::map_unwrap_or` (pedantic) | ✅ Promoted to `warn` in Cargo.toml |
@@ -48,12 +51,16 @@ value.map(|s| s.to_string()).unwrap_or_else(|| default())
 | `unwrap()`/`expect()`/`panic!()` in library | `clippy::unwrap_used`, `clippy::expect_used`, `clippy::panic` | ✅ `warn` in workspace lints |
 
 ## 4. Lint Policy: unwrap/expect/panic
+
 - **Workspace lints** (`Cargo.toml`): `unwrap_used = "warn"`, `expect_used = "warn"`, `panic = "warn"`
-- **Test exemption** (`.clippy.toml`): `allow-unwrap-in-tests = true`, `allow-expect-in-tests = true`, `allow-panic-in-tests = true`
-- **Production allows**: Use `#[allow(clippy::expect_used)]` with a justification comment for infallible operations (lock acquisition, static construction).
+- **Test exemption** (`.clippy.toml`): `allow-unwrap-in-tests = true`, `allow-expect-in-tests = true`,
+  `allow-panic-in-tests = true`
+- **Production allows**: Use `#[allow(clippy::expect_used)]` with a justification comment for infallible operations
+  (lock acquisition, static construction).
 - **CI enforcement**: `cargo clippy -- -D warnings` promotes all warnings to errors.
 
 ## 5. cfg-Partitioned Module Graph
+
 `src/lib.rs` splits the framework by target: `#[cfg(not(target_arch = "wasm32"))]` on the
 file-I/O modules (`framework_ops`, `framework_ops_import` — they use `tokio::fs`) and
 `#[cfg(target_arch = "wasm32")]` on the bindings (`wasm`, `wasm_ext`, `wasm_graph_rag`).

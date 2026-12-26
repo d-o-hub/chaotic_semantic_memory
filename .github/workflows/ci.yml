@@ -66,7 +66,8 @@ jobs:
             git fetch origin "${{ github.base_ref }}" --depth=50
             echo "mode=pr" >> "$GITHUB_OUTPUT"
             echo "since=origin/${{ github.base_ref }}" >> "$GITHUB_OUTPUT"
-          elif [ -n "${{ github.event.before }}" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
+          elif [ -n "${{ github.event.before }}" ] \
+            && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
             echo "mode=push" >> "$GITHUB_OUTPUT"
             echo "since=${{ github.event.before }}" >> "$GITHUB_OUTPUT"
           else
@@ -125,7 +126,9 @@ jobs:
         run: npm ci
       - name: Validate PR commits with commitlint
         if: github.event_name == 'pull_request'
-        run: npx commitlint --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }} --verbose
+        run: >-
+          npx commitlint --from ${{ github.event.pull_request.base.sha }}
+          --to ${{ github.event.pull_request.head.sha }} --verbose
       - name: Validate PR title (squash subject) with commitlint
         if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
         env:
@@ -162,7 +165,8 @@ jobs:
             exit "${status}"
           fi
           if [[ "${PR_AUTHOR}" == "dependabot[bot]" ]]; then
-            echo "::warning title=Squash subject::over header-max-length; merging will make main red until the next merge"
+            echo "::warning title=Squash subject::over header-max-length; merging will make " \
+              "main red until the next merge"
             exit 0
           fi
           exit "${status}"
@@ -192,7 +196,9 @@ jobs:
       # and the zero-count branch says so out loud instead of letting silence read
       # as a verdict.
       - name: Name the failing subject on a red main lint
-        if: ${{ failure() && github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000' }}
+        if: >-
+          ${{ failure() && github.event_name == 'push'
+          && github.event.before != '0000000000000000000000000000000000000000' }}
         env:
           LINT_FROM: ${{ github.event.before }}
           LINT_TO: ${{ github.event.after }}
@@ -267,7 +273,10 @@ jobs:
     # build's `fs::rename` fail with DirectoryNotEmpty before any test runs
     # (issue #1004). Repair incomplete trees after cache restore.
     - name: Repair incomplete DuckDB unpack
-      if: needs.detect-changes.result != 'success' || needs.detect-changes.outputs.rust_src == 'true' || needs.detect-changes.outputs.cli_cross == 'true'
+      if: >-
+        needs.detect-changes.result != 'success'
+        || needs.detect-changes.outputs.rust_src == 'true'
+        || needs.detect-changes.outputs.cli_cross == 'true'
       run: bash scripts/clean-incomplete-duckdb-unpack.sh
     # tests/performance_targets.rs asserts a 20 ms p50 ceiling on a persistence
     # roundtrip, but that number is a property of the storage medium: ~1.2 ms on
@@ -278,18 +287,29 @@ jobs:
     # absolute paths under the working directory or /tmp, so pointing TMPDIR
     # elsewhere would break the export/import tests.
     - name: Use RAM-backed /tmp
-      if: needs.detect-changes.result != 'success' || needs.detect-changes.outputs.rust_src == 'true' || needs.detect-changes.outputs.cli_cross == 'true'
+      if: >-
+        needs.detect-changes.result != 'success'
+        || needs.detect-changes.outputs.rust_src == 'true'
+        || needs.detect-changes.outputs.cli_cross == 'true'
       run: sudo mount -t tmpfs -o size=8g,mode=1777 tmpfs /tmp
     - name: Run tests
       # Fail closed: the suite runs unless a *successful* selection proves the
       # change cannot reach it. A failed `detect-changes` is not evidence of an
       # empty diff (it selects every job), so it runs the suite too.
-      if: needs.detect-changes.result != 'success' || needs.detect-changes.outputs.rust_src == 'true' || needs.detect-changes.outputs.cli_cross == 'true'
+      if: >-
+        needs.detect-changes.result != 'success'
+        || needs.detect-changes.outputs.rust_src == 'true'
+        || needs.detect-changes.outputs.cli_cross == 'true'
       run: nix develop --command scripts/run-with-libs.sh cargo test --all-features --locked -- --quiet
     - name: Explain the skip
-      if: needs.detect-changes.result == 'success' && needs.detect-changes.outputs.rust_src != 'true' && needs.detect-changes.outputs.cli_cross != 'true'
+      if: >-
+        needs.detect-changes.result == 'success'
+        && needs.detect-changes.outputs.rust_src != 'true'
+        && needs.detect-changes.outputs.cli_cross != 'true'
       run: |
-        echo "::notice::no Rust source, manifest, lockfile or build script changed, and no CLI path did — the workspace suite cannot observe this diff (the context still reports, as the ruleset requires)"
+        echo "::notice::no Rust source, manifest, lockfile or build script changed, and no " \
+          "CLI path did — the workspace suite cannot observe this diff (the context still " \
+          "reports, as the ruleset requires)"
 
   stable-toolchain:
     name: Current Stable Rust Smoke
@@ -529,7 +549,9 @@ jobs:
     # (the root's bin and `csm-cli`'s), which both link to
     # target/<triple>/release/csm — on Windows that is LNK1104, on Linux luck.
     - name: Build CLI
-      run: cargo build --release -p chaotic_semantic_memory --bin csm --features cli --target x86_64-unknown-linux-gnu --locked
+      run: >-
+        cargo build --release -p chaotic_semantic_memory --bin csm --features cli
+        --target x86_64-unknown-linux-gnu --locked
 
   # Cross-platform CLI (arm64/Windows): PR path-filtered or always on push to main.
   #
@@ -582,7 +604,9 @@ jobs:
         echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc" >> $GITHUB_ENV
 
     - name: Build CLI
-      run: cargo build --release -p chaotic_semantic_memory --bin csm --features cli --target ${{ matrix.target }} --locked
+      run: >-
+        cargo build --release -p chaotic_semantic_memory --bin csm --features cli
+        --target ${{ matrix.target }} --locked
 
   mcp-feature:
     needs: detect-changes
@@ -659,7 +683,10 @@ jobs:
       # src/cli/mcp.rs and src/mcp/** are cfg(feature = "mcp") and `mcp` is not a
       # default feature; without the warm build the first mutant pays the
       # rmcp/axum/tower link inside a per-build timeout.
-      run: nix develop --command scripts/run-with-libs.sh cargo test --lib --no-run -p chaotic_semantic_memory -p csm-retrieval --features chaotic_semantic_memory/mcp
+      run: >-
+        nix develop --command scripts/run-with-libs.sh cargo test --lib --no-run
+        -p chaotic_semantic_memory -p csm-retrieval
+        --features chaotic_semantic_memory/mcp
       timeout-minutes: 25
 
     - name: Run unit-target mutation shard

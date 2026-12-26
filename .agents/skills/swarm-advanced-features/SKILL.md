@@ -6,6 +6,7 @@ description: "Export/import, versioning, migrations, and backup/restore. Use whe
 # Swarm: Advanced Features
 
 ## Workflow
+
 1. Design format specification (JSON schema or binary protocol)
 2. Implement streaming for large datasets
 3. Add migration runner with version tracking
@@ -20,7 +21,7 @@ pub async fn export_json(&self, path: &Path) -> Result<usize> {
     let file = File::create(path)?;
     let writer = BufWriter::new(file);
     let mut count = 0;
-    
+
     // Stream concepts in chunks
     for chunk in self.singularity.concepts().chunks(1000) {
         for concept in chunk {
@@ -28,7 +29,7 @@ pub async fn export_json(&self, path: &Path) -> Result<usize> {
             count += 1;
         }
     }
-    
+
     Ok(count)
 }
 ```
@@ -58,13 +59,13 @@ pub struct Migration {
 
 pub async fn run_migrations(&self, target: u32) -> Result<()> {
     let current = self.get_schema_version().await?;
-    
+
     for migration in &MIGRATIONS[current as usize..target as usize] {
         let conn = self.connect().await?;
         conn.execute(migration.up, ()).await?;
         self.set_schema_version(migration.version).await?;
     }
-    
+
     Ok(())
 }
 ```
@@ -95,4 +96,5 @@ pub async fn backup(&self, path: &Path) -> Result<()> {
 ```
 
 ## LOC Constraint
+
 All files must remain ≤ 500 lines. Refactor to new modules if needed.

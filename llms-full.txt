@@ -939,6 +939,7 @@ cargo check --target wasm32-unknown-unknown
 ```
 
 Notes:
+
 - WASM threading-sensitive paths are guarded with `#[cfg(not(target_arch = "wasm32"))]`.
 - Persistence is intentionally unavailable on `wasm32` in this crate build.
 - WASM parity APIs include `processSequence`, `exportToBytes`, and `importFromBytes`.
@@ -1042,12 +1043,14 @@ LOC policy: each source file in `src/` and `crates/` must stay at or below 500 l
 ##### Additional Testing
 
 **Mutation Testing**:
+
 ```bash
 cargo install cargo-mutants
 scripts/mutation_test.sh fast
 ```
 
 **Fuzz Testing**:
+
 ```bash
 cargo +nightly fuzz run hvec_from_bytes
 ```
@@ -1091,10 +1094,14 @@ cargo bench --bench graph_candidates_benchmark     # graph candidate retrieval p
 Primary perf gate: `reservoir_step_50k < 100us`.
 
 Recent verified wins (same-machine criterion):
-- **`BHVec10240::hamming`** dispatches directly over the packed `[u64; 160]` words — AVX2 (x86_64), NEON (aarch64), unrolled scalar fallback — eliminating the two `to_hvec()` layout conversions: **~2.6–2.75× faster** (PR #597).
-- **Graph candidate retrieval** (`generate_graph_candidates`) borrows `&str` instead of cloning every candidate `String`: **~8% faster** end-to-end on a 500-node association graph (PR #598).
 
-CI runs `benchmark-graph-candidates` on `benches/**`, `csm-memory`, and workflow changes, enforcing a documented regression ceiling (~600 µs, measured ~259 µs on GitHub runners).
+- **`BHVec10240::hamming`** dispatches directly over the packed `[u64; 160]` words — AVX2 (x86_64), NEON (aarch64),
+  unrolled scalar fallback — eliminating the two `to_hvec()` layout conversions: **~2.6–2.75× faster** (PR #597).
+- **Graph candidate retrieval** (`generate_graph_candidates`) borrows `&str` instead of cloning every candidate `String`:
+  **~8% faster** end-to-end on a 500-node association graph (PR #598).
+
+CI runs `benchmark-graph-candidates` on `benches/**`, `csm-memory`, and workflow changes, enforcing a documented
+regression ceiling (~600 µs, measured ~259 µs on GitHub runners).
 
 #### License
 
@@ -1103,6 +1110,7 @@ CI runs `benchmark-graph-candidates` on `benches/**`, `csm-memory`, and workflow
 #### Contributing
 
 Contributions are welcome! Please read our [Contributing Guide](CONTRIBUTING.md) for:
+
 - Code style and linting requirements
 - Test and benchmark commands
 - Pull request process
@@ -1116,10 +1124,12 @@ Contributions are welcome! Please read our [Contributing Guide](CONTRIBUTING.md)
 [![npm](https://img.shields.io/npm/v/@d-o-hub/chaotic_semantic_memory)](https://www.npmjs.com/package/@d-o-hub/chaotic_semantic_memory)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-<img width="1456" height="720" alt="1000046937" src="https://github.com/user-attachments/assets/d698a304-9b36-4aad-a2d1-5668157a26f7" />
+<img width="1456" height="720" alt="1000046937"
+  src="https://github.com/user-attachments/assets/d698a304-9b36-4aad-a2d1-5668157a26f7" />
 
 `chaotic_semantic_memory` is a Rust crate for AI memory systems built on
 **Hyperdimensional Computing (HDC)** — not transformer embeddings:
+
 - 10240-bit binary hypervectors with SIMD-accelerated operations
 - chaotic echo-state reservoirs for temporal processing
 - libSQL persistence (local SQLite or remote Turso)
@@ -1164,7 +1174,8 @@ see [Integrations](#integrations) below).
 - **Hyperdimensional Computing**: 10240-bit binary hypervectors with SIMD-accelerated operations
 - **Chaotic Reservoirs**: Configurable echo-state networks with spectral radius controls `[0.9, 1.1]`
 - **Semantic Memory**: Concept graphs with weighted associations and similarity search
-- **Optimized Retrieval**: Two-stage retrieval pipeline with heuristic-based candidate generation (bucket, graph) and dense-vector scoring.
+- **Optimized Retrieval**: Two-stage retrieval pipeline with heuristic-based candidate generation (bucket, graph) and
+  dense-vector scoring.
 - **Persistence**: libSQL for local SQLite or remote Turso database
 - **WASM Support**: Browser-compatible with memory-based import/export
 - **CLI**: Full-featured command-line interface with shell completions
@@ -1216,24 +1227,29 @@ npm install @d-o-hub/chaotic_semantic_memory
 ##### CLI Binary
 
 **via npx (recommended — no install, no permission issues):**
+
 ```bash
 npx @d-o-hub/csm --version
 npx @d-o-hub/csm inject my-concept --database csm_memory.db
 ```
 
 **via npm global install:**
+
 ```bash
 npm install -g @d-o-hub/csm
 ```
 
 > **Permission errors (EACCES)?** Do not use `sudo`. Configure a user-writable prefix:
+>
 > ```bash
 > npm config set prefix ~/.npm-global
 > export PATH=~/.npm-global/bin:$PATH  # Add to ~/.bashrc or ~/.zshrc to persist
 > ```
+>
 > Or simply use `npx` above, which requires no global install and avoids permission issues.
 
 **via cargo:**
+
 ```bash
 cargo install chaotic_semantic_memory --bin csm
 ```
@@ -1258,6 +1274,7 @@ cargo install chaotic_semantic_memory --bin csm
 #### Semantic Bridge Layer (v0.3.0)
 
 Zero-drift semantic expansion on top of deterministic HDC memory:
+
 - **CanonicalConcept**: Versioned concept with labels and related IDs
 - **ConceptGraph**: In-memory label index for token-to-concept matching
 - **BridgeRetrieval**: Pipeline: normalize → HDC recall → concept expansion → second recall
@@ -1268,6 +1285,7 @@ Zero-drift semantic expansion on top of deterministic HDC memory:
 #### Hybrid BM25+HDC Retrieval (v0.3.0)
 
 Hybrid retrieval combines keyword (BM25) and semantic (HDC) search:
+
 - **BM25 parameters**: k1=1.2 (TF saturation), b=0.75 (doc length normalization)
 - **Query-length-dependent weights**:
 
@@ -1283,7 +1301,7 @@ Hybrid retrieval combines keyword (BM25) and semantic (HDC) search:
 The built-in `TextEncoder` uses **Hyperdimensional Computing (HDC)** — a deterministic,
 hash-based encoding, **not** a learned neural network:
 
-```
+```text
 ┌─────────────┐     ┌──────────────────┐     ┌──────────────────┐     ┌─────────┐
 │  "hello     │     │ FNV-1a hash      │     │ Positional       │     │ Bundle  │
 │   world"    │──▶ │ per token        │────▶│ permutation      │───▶│ majority│
@@ -1300,6 +1318,7 @@ hash-based encoding, **not** a learned neural network:
 4. **Bundle**: Majority-rule combination into a single `HVec10240`
 
 **Key properties:**
+
 - **Deterministic**: Same text always produces the same vector (FNV-1a is stable across Rust versions)
 - **Token-sensitive**: Similar tokens in similar positions → similar vectors
 - **NOT semantic**: Synonyms/paraphrases ("cat" vs "kitten") will NOT match
@@ -1318,11 +1337,13 @@ framework.inject_concept("doc-2", embedding).await?;
 ```
 
 **Use `inject_text`/`probe_text` for:**
+
 - Keyword search and exact-match recall
 - Document deduplication (same/similar text)
 - Indexing text where token overlap matters
 
 **Use external embeddings (`inject_concept`) for:**
+
 - Semantic search (synonyms, paraphrases)
 - Concept-level similarity across different wording
 - Cross-lingual matching
@@ -4758,4 +4779,3 @@ impl WasmFramework {
     pub fn traverse(&self, start: String, max_depth: u32, min_strength: f32) -> Result<Array, JsValue>;
 }
 ```
-

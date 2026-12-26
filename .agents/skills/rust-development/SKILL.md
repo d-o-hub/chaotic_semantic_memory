@@ -6,13 +6,16 @@ description: "Implement or refactor Rust in this repository. Use when writing ne
 # Rust Development
 
 ## Workflow
+
 1. Read `AGENTS.md` and the target file and neighbors before editing.
 2. Follow the patterns in `reference/codebase-patterns.md`.
 3. On a fresh checkout, run `scripts/install-hooks.sh` before validation.
-4. Run both `scripts/validate.sh` and `scripts/harness-check.sh all` after changes; do not treat one as a substitute for the other.
+4. Run both `scripts/validate.sh` and `scripts/harness-check.sh all` after changes; do not treat one as a substitute for
+   the other.
 5. Verify the changed behavior with a focused smoke scenario in addition to tests.
 6. Keep every Rust file under `src/` and `crates/` at or below 500 LOC.
-7. If production logic in `src/` or `crates/` changes, add mutation-visible unit assertions in the library target; integration-only tests do not count for the mutation gate.
+7. If production logic in `src/` or `crates/` changes, add mutation-visible unit assertions in the library target;
+   integration-only tests do not count for the mutation gate.
 8. Run `cargo deny --locked check` when Cargo manifests or `Cargo.lock` change.
 9. For exported symbol changes, query LSP references before editing and update every caller.
 
@@ -37,6 +40,7 @@ description: "Implement or refactor Rust in this repository. Use when writing ne
 | `src/cli/` | CLI commands (inject, probe, query, index-*) | various |
 
 ## Key Conventions
+
 - All public APIs return `Result<T, MemoryError>`.
 - Tokio async for I/O (`persistence.rs`, `framework.rs`).
 - Rayon for CPU parallelism, always behind `#[cfg(not(target_arch = "wasm32"))]`.
@@ -69,6 +73,7 @@ description: "Implement or refactor Rust in this repository. Use when writing ne
 - Preserve rationale comments; extract a child module rather than stripping comments to satisfy the LOC limit.
 
 ## When Adding a New Module
+
 - Add `pub mod name;` to `lib.rs`.
 - Re-export key types in the `prelude` module if they're part of the public API.
 - Add cfg gate if it uses Rayon or threading.

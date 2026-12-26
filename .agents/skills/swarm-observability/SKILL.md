@@ -6,6 +6,7 @@ description: "Tracing, metrics, derive macros, and error context. Use when addin
 # Swarm: Observability
 
 ## Workflow
+
 1. Add tracing/metrics dependencies to `Cargo.toml`
 2. Instrument async functions with `#[instrument]`
 3. Add metric collection points (counters, histograms, gauges)
@@ -35,12 +36,12 @@ use metrics::{counter, histogram, gauge};
 pub async fn probe(&self, query: HVec10240, top_k: usize) -> Result<Vec<(String, f32)>> {
     let start = Instant::now();
     counter!("probe_requests_total").increment(1);
-    
+
     let results = // ... search
-    
+
     histogram!("probe_latency_ms").record(start.elapsed().as_millis() as f64);
     gauge!("concept_count").set(self.singularity.len() as f64);
-    
+
     Ok(results)
 }
 ```
@@ -63,9 +64,9 @@ let concept = ConceptBuilder::new("id")
 pub enum MemoryError {
     #[error("Concept '{concept_id}' not found")]
     ConceptNotFound { concept_id: String },
-    
+
     #[error("Database error: {message}")]
-    Database { 
+    Database {
         message: String,
         #[source]
         source: Option<Box<dyn Error>>,
@@ -74,4 +75,5 @@ pub enum MemoryError {
 ```
 
 ## LOC Constraint
+
 All files must remain ≤ 500 lines. Proc-macro crate counts separately.

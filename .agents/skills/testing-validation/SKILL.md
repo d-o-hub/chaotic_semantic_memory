@@ -87,6 +87,7 @@ cargo test --test <test_name>
 ```
 
 Use separate test files in `tests/` for:
+
 - Property-based tests
 - Batch operation tests
 - Persistence tests
@@ -104,6 +105,7 @@ to inspect the inventory. Only a test run provides pass or failure evidence.
 ## Documentation Link & Command Validation
 
 Run `scripts/check-docs-links.sh` to validate:
+
 - Internal file links (`@file.md` and `[text](./path.md)` style)
 - External URLs (with `--check-urls` flag)
 - Code block commands in bash/shell blocks

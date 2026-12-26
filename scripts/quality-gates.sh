@@ -223,20 +223,17 @@ fi
 # ============================================================
 if [[ " ${DETECTED_LANGUAGES[*]} " =~ " markdown " ]]; then
   info "Running Markdown checks..."
-  if command -v markdownlint-cli2 &>/dev/null; then
-    if ! markdownlint-cli2 "**/*.md" "#node_modules" >/dev/null 2>&1; then
-      warn "markdownlint-cli2: issues found (run 'markdownlint-cli2 \"**/*.md\"' locally)"
+  # Same profile and file set as the pre-commit hook (scripts/markdownlint-gate.sh,
+  # issue #1197): markdownlint-cli2 has no repository config here, and a second linter
+  # disagreeing with the hook is how `SKIP=markdownlint` became routine.
+  if [[ -x "${REPO_ROOT}/scripts/markdownlint-gate.sh" ]]; then
+    if ! "${REPO_ROOT}/scripts/markdownlint-gate.sh" >/dev/null 2>&1; then
+      warn "markdownlint: issues found (run 'scripts/markdownlint-gate.sh' locally)"
     else
       pass "markdownlint: OK"
     fi
-  elif command -v markdownlint &>/dev/null; then
-      if ! markdownlint "**/*.md" --ignore "node_modules" >/dev/null 2>&1; then
-          warn "markdownlint: issues found"
-      else
-          pass "markdownlint: OK"
-      fi
   else
-    warn "markdownlint not installed, skipping"
+    warn "markdownlint gate script missing, skipping"
   fi
   printf "\n"
 fi

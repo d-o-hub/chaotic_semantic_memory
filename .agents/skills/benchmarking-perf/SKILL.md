@@ -31,6 +31,7 @@ Excellent scalability: 500x more concepts only 3x slower.
 ## Workflow
 
 ### 1. Save Baseline Before Changes
+
 ```bash
 export CARGO_TERM_PROGRESS_WHEN=never
 cargo bench --bench benchmark -- --save-baseline before 2>&1 | grep -E "(^test |time:|Benchmark|bench_|[0-9]+\.[0-9]+ µs)" | tail -30
@@ -39,18 +40,22 @@ cargo bench --bench benchmark -- --save-baseline before 2>&1 | grep -E "(^test |
 ### 2. Make Changes
 
 ### 3. Compare Against Baseline
+
 ```bash
 export CARGO_TERM_PROGRESS_WHEN=never
 cargo bench --bench benchmark -- --baseline before 2>&1 | grep -E "(time:|Benchmark|bench_|change:)" | tail -30
 ```
 
 ### 4. Interpret Results
+
 - Look for `time: [lower upper]` in criterion output.
 - Green = faster, Red = slower.
 - Changes > 5% in hot paths require investigation.
 
 ## Adding a New Benchmark
+
 Edit `benches/benchmark.rs`. Follow existing patterns:
+
 ```rust
 fn bench_my_operation(c: &mut Criterion) {
     // Setup outside the closure
@@ -64,6 +69,7 @@ fn bench_my_operation(c: &mut Criterion) {
     });
 }
 ```
+
 Add to `criterion_group!` at the bottom.
 
 ## Evidence for `perf(...)` PRs (ADR-0095 gate)
@@ -96,7 +102,9 @@ An id can exist, be green, and still never execute the diff — check the callee
 function name. `make_candidates` prefills score `1.0` and `MmrReranker::rerank` early-returns above
 `0.99`, so every `mmr_rerank/*` id timed the fast path; the loop only became measurable with a prefill
 below the threshold (`mmr_rerank_slow/*`). A bench can also be blind because of its *arguments*
-(`permute(321)`: `321 % 128 = 65`, so the word-aligned branch never runs).
+(`permute(321)`: `321 % 128 = 65`, so the word-aligned branch never runs), or because of its *inputs*:
+#763 cited a bench whose both lists were populated for a helper the diff only reached when one of them
+was empty, so the timed path never entered the changed code.
 
 - Prove reach with a marker, not by reading: an env-gated `std::sync::Once` + `eprintln!` in a scratch
   worktree prints the branch name once per process; run the bench with `--profile-time 1`.
@@ -121,6 +129,7 @@ below the threshold (`mmr_rerank_slow/*`). A bench can also be blind because of 
   shared host proves nothing.
 
 ## Gotchas
+
 - Never `--baseline` without first `--save-baseline` with the same name.
 - Don't capture mutable state by reference in criterion closures.
 - Use `black_box()` on inputs AND outputs to prevent dead-code elimination.

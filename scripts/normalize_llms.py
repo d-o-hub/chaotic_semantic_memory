@@ -82,9 +82,14 @@ def normalize(filename):
     for s_header, s_body in other_sections:
         final_content.append(s_header + "\n" + s_body)
 
-    # Final cleanup: ensure single trailing newline and no double-dashes left strangely
+    # Final cleanup: collapse blank runs, then leave exactly one trailing newline.
+    # `end-of-file-fixer` strips a trailing blank line, so a generator that ends with
+    # "\n\n" produces files that are stale the moment that hook touches them
+    # (measured 2026-12-26: any PR regenerating them staged, the hook trimmed, and
+    # `check-llms-sync.sh` then reported both stale — issue #1197).
     result = "".join(final_content)
     result = re.sub(r'\n{3,}', '\n\n', result)
+    result = result.rstrip("\n") + "\n"
 
     filename = _validate_path(filename)
     with open(filename, 'w') as f:

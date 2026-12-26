@@ -76,5 +76,11 @@ repos:
   - repo: https://github.com/igorshubovych/markdownlint-cli
     rev: v0.44.0
     hooks:
+      # The pinned environment builds this markdownlint; the wrapper (not this file)
+      # decides which markdown it governs — `.markdownlint.json` plus the append-only
+      # records and generated documents it skips (issue #1197). `validate.sh` and
+      # `quality-gates.sh` call the same wrapper, so the three cannot disagree.
       - id: markdownlint
-        args: ["--ignore", "node_modules", "--ignore", "target"]
+        name: markdownlint
+        entry: bash scripts/markdownlint-gate.sh
+        types: [markdown]

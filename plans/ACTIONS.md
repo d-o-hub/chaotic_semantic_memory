@@ -16,6 +16,14 @@
 > reconciliation snapshot the file. Do not re-add completed entries.
 
 ```yaml
+# Last session note 2026-12-26 (second session): the queue stays empty. #1197 was not an action — it names a
+# gate that could not pass, not work to schedule — so it landed straight as a change: the markdownlint and
+# yamllint hooks are green on `main`'s own tree, driven by one wrapper (`scripts/markdownlint-gate.sh`) that
+# the hook, `validate.sh` and `quality-gates.sh` share, with `.markdownlint.json` as the profile and the
+# append-only records/generated files out of scope. Option 1's narrower reading (wrap `ci.yml`, exempt the
+# records) was measured insufficient: 8911 findings across 27 markdown rules and 51 long YAML lines in 7
+# workflows. Still open and owner-only: #1070 (revoke the legacy crates.io token, then one release proving
+# OIDC still publishes 9/9) — neither half is a diff.
 # Last session note 2026-12-26: the queue stays empty. #1189's owner decision arrived — **option 1**,
 # macOS CLI builds to a nightly schedule — so `Build CLI (macos-arm64|x64)` left `ci.yml`'s
 # `build-cli-cross` matrix for `.github/workflows/cli-macos-nightly.yml` (05:00 UTC cron +

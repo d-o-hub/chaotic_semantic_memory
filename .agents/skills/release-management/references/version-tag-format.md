@@ -11,7 +11,7 @@ GitHub release management follows the `v{version}` convention for all tags and r
 
 ## Tag Format Specification
 
-```
+```text
 vMAJOR.MINOR.PATCH[-PRERELEASE]
 ```
 

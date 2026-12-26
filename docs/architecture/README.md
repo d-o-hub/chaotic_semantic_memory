@@ -5,9 +5,11 @@ This directory contains architecture documentation using a **two-tier approach**
 ## Two-Tier Architecture
 
 ### Tier 1: Structured YAML (For LLMs)
+
 **File**: `context.yaml`
 
 Machine-optimized context with:
+
 - Pure semantic data (no markup)
 - Structured constraints, modules, skills
 - Data flow definitions
@@ -15,9 +17,11 @@ Machine-optimized context with:
 - Performance targets
 
 ### Tier 2: Visual Diagram (For Humans)
+
 **File**: `agents-context.drawio`
 
 Visual representation of AGENTS.md context with:
+
 - Color-coded sections (Mission, Constraints, Skills, Gates)
 - Relationship arrows showing workflow
 - Spatial layout for quick scanning
@@ -45,6 +49,7 @@ count under `plans/adr/`, unique IDs across `plans/adr/` and `docs/adr/`, and re
 files may share an ID and a superseded decision may have no file.
 
 Example understanding:
+
 ```yaml
 constraints:
   hard:
@@ -60,6 +65,7 @@ constraints:
 **Primary source**: `agents-context.drawio`
 
 View in draw.io:
+
 1. Open [draw.io](https://app.diagrams.net)
 2. File → Open From → Device
 3. Select `agents-context.drawio`

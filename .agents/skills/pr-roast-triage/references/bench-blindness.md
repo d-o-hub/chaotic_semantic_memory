@@ -86,7 +86,7 @@ crate-level unit tests observe the k-th selection. Equivalent mutants (skip
 nothing, always skip) are unobservable by construction, so the mutation gate can
 never *score* this optimization; only a benchmark can.
 
-# Third cause: a flat corpus (2026-10-19, closed #917)
+## Third cause: a flat corpus (2026-10-19, closed #917)
 
 #917 added, before the score-accumulation loop in `Bm25Index::search`
 (`crates/csm-retrieval/src/bm25.rs:280`):
@@ -129,8 +129,7 @@ guaranteed tie-break change. On a corpus built to expose it (`alpha` 2 000 / `be
 `1084339543` in both. Write the objection only after measuring it, and record the
 non-finding so the next reviewer does not re-raise it.
 
-
-# Fourth cause: the dispatch arm (2026-11-01, #977)
+## Fourth cause: the dispatch arm (2026-11-01, #977)
 
 The three causes above are all about the *input*: wrong arguments, a prefilled fast-path
 score, or a corpus whose keys never reorder. This one is about the *host*: a diff that
@@ -154,7 +153,7 @@ Disassembly of both arms (`rustc 1.88.0`, `-O -C codegen-units=1`, `#[no_mangle]
 #[inline(never)]`, old and new linked into one binary) shows why the two arms move in
 opposite directions:
 
-```
+```text
 and_avx2_old / bind_avx2_old   call memset(0x500) then write all 1 280 B, then memcpy into sret
 and_avx2_new / bind_avx2_new   no memset, then memcpy into sret        → −21.5 % / −22.7 %, 4/4
 bind_x86_old                   call memset(0x500) then write straight into sret
