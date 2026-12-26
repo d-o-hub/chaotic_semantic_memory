@@ -3865,3 +3865,16 @@ either the moment it is staged — converting or deleting them is an owner decis
 surface, not a formatting fix. And `trailing-whitespace`/`end-of-file-fixer` currently rewrite ~237 files on
 `--all-files`; neither needs `SKIP`, because pre-commit re-stages the fix and the commit proceeds, so that
 churn stays out of a diff this size.
+
+**CI round on the first push (run 51971402814):** `lint` red, everything else green (`test`, `mutation-test`, `Cargo
+Deny`, `commitlint`, `Build CLI *`, CodeQL/Sonar/Codacy). One case, one cause:
+`FAIL the publish job and the verifier cover the same crate set` — `scripts/test-verify-release-step.sh` read
+`CRATES_PUBLISHED="…"` out of `release.yml` with a single-line regex, and the 120-column gate had forced that
+assignment to continue with `CRATES_PUBLISHED+="…"`. The extractor now accumulates every assignment in order and still
+fails on a set that genuinely drifts; the fixture is 117/117 locally. Since `validate.sh` aborts at the first failure,
+every stage after that line was run by hand here as well (`validate-skill-format`, `validate-skills`,
+`test-skill-catalog-gate`, `check-shared-conventions`, `test-workspace-version-edges`, `test-validate-llm-context`,
+`check-adr-parity`, `check-actionlint`, `test-validate-workflows`, `test-quality-gates`, `test-goap-queue-issues`,
+`check-audit-ignore-parity`, `check-bundled-ignore-reason`, and the eleven workflow-reading fixtures that name
+`ci.yml`/`release.yml`/`pre-publish` files) — all pass; `test-skill-memory-doc` needs a built `target/debug/csm` and is
+reported as unrun here, not passed.

@@ -2019,3 +2019,9 @@ and each shard's missed.txt even when all shard jobs pass. Run 50284350579 caugh
   took two `SKILL.md` files from 249/246 to 274/280 against `validate-skill-format.sh`'s 250-line limit, and
   AGENTS.md from 100 to 217 against its own rule 2. Line-count budgets are a second constraint on any
   reformatting pass — run the LOC gates in the same pass, not after.
+- **A formatter change breaks fixtures that assert a line *shape* (2026-12-26, #1197):** wrapping `release.yml` to 120
+  columns turned `CRATES_PUBLISHED="a b c"` into `CRATES_PUBLISHED="a b c"` + `CRATES_PUBLISHED+="d e"`, and the
+  verify-release fixture's `re.search(r'^CRATES_PUBLISHED="([^"]*)"')` then reported the crate sets as divergent — the
+  set was identical, the *spelling* was not. Before reflowing a file, grep the fixtures and gates that read it for
+  single-line regexes, and make them accumulate the continuation form rather than pinning the layout. Same family as
+  the LOC caps: a reformat has second-order constraints in every consumer, not only in the linter.
