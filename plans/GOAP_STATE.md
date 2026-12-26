@@ -388,7 +388,29 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: fuzz_selection_fail_closed_1195  # 2026-12-25 (#1195): the Fuzz workflow ->
+  action_last_completed: move_macos_cli_builds_to_nightly_1189  # 2026-12-26 (#1189, owner option 1): ->
+                               #   `Build CLI (macos-arm64|x64)` left `ci.yml`'s `build-cli-cross`
+                               #   matrix for `.github/workflows/cli-macos-nightly.yml` (nightly
+                               #   05:00 UTC cron + `workflow_dispatch`, `fail-fast: false` so one
+                               #   arch's lost runner cannot cancel the other). A queued hosted
+                               #   macOS job is given up on after ~15 min of runner acquisition
+                               #   with `steps: []`; 3 of 11 completed `main` push runs on
+                               #   2026-12-22/24 went red on exactly that signature with every code
+                               #   job green, and each red held every `workflow_run` consumer
+                               #   (auto-release's `prepare`/`ship`) for a job that tested nothing.
+                               #   Nothing gates on the nightly, so a lost runner there costs one
+                               #   red nightly and the next tick is the retry.
+                               #   Corrected while recording the decision: this tree has **no macOS
+                               #   test job** — `test-core-arm64` runs on `ubuntu-24.04-arm`, i.e.
+                               #   Linux/NEON — so #1189's "already covered by the macOS test job"
+                               #   premise does not hold, and the nightly build is now the only
+                               #   macOS compile signal. `ci-auto-retry.yml` keeps its decision for
+                               #   in-repo PR heads (the scope #1115 added): no `ci.yml` run can
+                               #   carry a macOS CLI job any more, so its `main` scope is historical.
+                               #   Recorded in agents-docs/ci-workflows.md, the
+                               #   scripts/ci-auto-retry-macos.sh header and validate.sh's fixture
+                               #   note.
+                               #   Prior: fuzz_selection_fail_closed_1195  # 2026-12-25 (#1195): the Fuzz workflow ->
                                #   reported green while fuzzing nothing. A depth-1 clone made
                                #   `git diff origin/main...HEAD` fail, `|| true` turned that into
                                #   "no targets changed", a manifest/lockfile change selected zero

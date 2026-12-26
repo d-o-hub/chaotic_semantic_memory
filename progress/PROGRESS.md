@@ -3774,3 +3774,39 @@ discovery, build failure, a build slower than the budget, a watchdog kill, a cra
 **61 cases, 0 failures**, and none of the stub-failure cases can be green. Verified on this tree: the fixture,
 `check-script-catalog.sh`, `validate-workflows.sh --check` (0 errors), `check-actionlint.sh` against actionlint
 v1.7.12 (13 workflows, clean) and `check-goap-queue-issues.sh`.
+
+## 2026-12-26 — #1189: macOS CLI builds leave the merge path for a nightly
+
+The owner chose **option 1** of #1189 (nightly-move) over PR-only and a larger retry budget, so the two
+`Build CLI (macos-*)` entries left `ci.yml`'s `build-cli-cross` matrix and now run in
+**`.github/workflows/cli-macos-nightly.yml`** — daily 05:00 UTC plus `workflow_dispatch`, one job per
+target (`aarch64-apple-darwin`, `x86_64-apple-darwin`), `fail-fast: false` so an acquisition loss on one
+arch cannot cancel the other, `persist-credentials: false`, `timeout-minutes: 45`, and the same
+`cargo build --release -p chaotic_semantic_memory --bin csm --features cli --target <triple> --locked`
+the per-push job ran. `build-cli-cross` keeps `linux-arm64` and `windows-x64`; its comment now carries the
+measurement (3 of 11 completed `main` push runs red on a cancelled macOS job with `steps: []`) that justified
+the move.
+
+Two things had to be checked rather than assumed, and one of them was wrong in the issue:
+
+- **There is no macOS test job in this tree.** #1189 lists "the macOS *test* job and `Test csm-core-lib
+  (arm64)`" as the remaining macOS coverage, but `grep -n macos .github/workflows/` returns only the two
+  `build-cli-cross` matrix entries, and `test-core-arm64` is `runs-on: ubuntu-24.04-arm` — Linux/NEON, not
+  macOS. The nightly build is therefore the *only* macOS compile signal, and the docs and state entries say
+  so instead of repeating the premise.
+- **`ci-auto-retry.yml` does not become dead code, but its `main` scope does.** The script's decision still
+  qualifies in-repo PR heads (the scope #1115 added); no `ci.yml` run can carry a macOS CLI job any more.
+  The workflow is not taught to watch the nightly: nothing gates on it, so a lost runner there costs one red
+  nightly and the next tick is the retry.
+
+Docs and state updated in the same change: `agents-docs/ci-workflows.md` (the `ci.yml` row, a row for the
+nightly, and the retry row's now-historical `main` scope), `scripts/ci-auto-retry-macos.sh`'s header,
+`scripts/validate.sh`'s fixture note, `plans/GOAP_STATE.md` (`action_last_completed`) and
+`plans/ACTIONS.md`. Verification: `validate-workflows.sh --check` clean, PyYAML parses both edited/added
+workflows and the `on:`/matrix shape re-read from the file, `scripts/test-ci-auto-retry-macos.sh` green
+(the logic is untouched), `scripts/check-goap-queue-issues.sh` reconciled. `check-actionlint.sh` cannot run
+here (actionlint is not installed in this sandbox) and is reported as unrun rather than passed — CI's own
+`lint` job runs it.
+
+Left open, owner-only: **#1070** — revoke the legacy `CARGO_REGISTRY_TOKEN` and observe one further tagged
+release publishing 9/9 crates through OIDC. Neither half is a diff, so it cannot become a PR.

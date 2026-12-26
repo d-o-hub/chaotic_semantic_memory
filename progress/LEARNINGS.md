@@ -1978,3 +1978,25 @@ and each shard's missed.txt even when all shard jobs pass. Run 50284350579 caugh
   into `scripts/fuzz-run.sh` also bought the fixture's stubs: discovery failure, empty discovery, a build
   slower than the budget, a watchdog kill, a crash and a bounded success are each one `STUB_*` variable away
   (61 cases, seconds to run), where replaying them through the workflow was not possible at all.
+
+## 2026-12-26 — a decision's premise is evidence too, and it was wrong
+
+- **Re-derive the safety net an issue says already exists (2026-12-26, #1189):** the issue justified moving
+  the macOS CLI builds off the merge path by arguing that "macOS-specific breakage is already covered by the
+  macOS *test* job and by `Test csm-core-lib (arm64)`". `grep -n macos .github/workflows/` returns only the
+  two `build-cli-cross` matrix entries, and `Test csm-core-lib (arm64)` is `runs-on: ubuntu-24.04-arm` —
+  Linux/NEON, not macOS. There is no macOS test job: after the move the nightly *build* is the only macOS
+  compile signal. An issue is a measurement of a symptom, never proof about the rest of the pipeline; grep the
+  compensating coverage it cites before the diff depends on it, and write the corrected fact into the docs so
+  the next session does not trust the summary either.
+- **A flake is only cheap to move where nothing gates on it (2026-12-26, #1189):** the same job that could
+  redden `main` and block every `workflow_run` consumer is harmless on a schedule, because no ruleset context
+  and no `needs:` depends on it — a lost runner there costs one red nightly and the next tick is the retry.
+  Check the dependency direction before deciding a job "cannot just move": `auto-release.yml`'s
+  `prepare`/`ship` and the required contexts are what made the per-push position expensive.
+- **Retiring a trigger scope leaves a retry script alive for its other scope (2026-12-26, #1189):** with the
+  macOS jobs gone from `ci.yml`, `ci-auto-retry-macos.sh` can never qualify a `main` push run again, but the
+  script is not dead — #1115 had already widened it to in-repo PR heads, which still produce the cancelled
+  job. Deleting the workflow would have dropped that; keeping it costs nothing and keeps the one-shot guard's
+  fixture green. When you remove the subject of a guard, enumerate the *other* inputs it was widened to
+  serve before removing the guard.
