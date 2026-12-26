@@ -80,9 +80,12 @@ jobs:
             # Read the merge state WITH the head it was observed on. Without it the
             # step inspected one commit and merged whatever was there later, so a
             # bot push in between landed a commit no check had seen (#1166).
-            state=$(gh pr view "$pr" --json mergeStateStatus,mergeable,state,headRefOid --jq '"\(.state) \(.mergeStateStatus) \(.mergeable) \(.headRefOid)"')
+            state=$(gh pr view "$pr" \
+              --json mergeStateStatus,mergeable,state,headRefOid \
+              --jq '"\(.state) \(.mergeStateStatus) \(.mergeable) \(.headRefOid)"')
             read -r pr_state merge_state mergeable head_sha <<<"$state"
-            echo "$(date -u +%H:%M:%SZ) #$pr state=$pr_state mergeStateStatus=$merge_state mergeable=$mergeable head=${head_sha:0:8}"
+            echo "$(date -u +%H:%M:%SZ) #$pr state=$pr_state mergeStateStatus=$merge_state " \
+              "mergeable=$mergeable head=${head_sha:0:8}"
 
             if [ "$pr_state" != "OPEN" ]; then
               echo "::error title=Dependabot auto-merge::#$pr is $pr_state, not OPEN"
@@ -104,28 +107,36 @@ jobs:
               if [ -z "$checks_json" ]; then
                 if [ "$lookup_retries" -lt "$lookup_retry_limit" ]; then
                   lookup_retries=$((lookup_retries + 1))
-                  echo "::warning title=Dependabot auto-merge::checks for #$pr could not be read (exit $checks_status); retry $lookup_retries/$lookup_retry_limit"
+                  echo "::warning title=Dependabot auto-merge::checks for #$pr could not be " \
+                    "read (exit $checks_status); retry $lookup_retries/$lookup_retry_limit"
                   sleep 10
                   continue
                 fi
-                echo "::error title=Dependabot auto-merge::cannot read the checks for #$pr (exit $checks_status) after $lookup_retry_limit retries; refusing to merge on missing evidence"
+                echo "::error title=Dependabot auto-merge::cannot read the checks for #$pr " \
+                  "(exit $checks_status) after $lookup_retry_limit retries; refusing to merge on " \
+                  "missing evidence"
                 exit 1
               fi
               lookup_retries=0
 
-              if ! failed=$(printf '%s' "$checks_json" | jq -r '[.[]|select(.bucket=="fail" or .bucket=="cancel")]|length'); then
-                echo "::error title=Dependabot auto-merge::checks for #$pr are not parseable; refusing to merge on missing evidence"
+              if ! failed=$(printf '%s' "$checks_json" \
+                | jq -r '[.[]|select(.bucket=="fail" or .bucket=="cancel")]|length'); then
+                echo "::error title=Dependabot auto-merge::checks for #$pr are not parseable; " \
+                  "refusing to merge on missing evidence"
                 exit 1
               fi
               if [ "$failed" != "0" ]; then
-                echo "::error title=Dependabot auto-merge::#$pr has $failed failed/cancelled check(s); leaving it for a human"
-                printf '%s' "$checks_json" | jq -r '.[]|select(.bucket=="fail" or .bucket=="cancel")|"  FAIL \(.name)"' || true
+                echo "::error title=Dependabot auto-merge::#$pr has $failed failed/cancelled " \
+                  "check(s); leaving it for a human"
+                printf '%s' "$checks_json" \
+                  | jq -r '.[]|select(.bucket=="fail" or .bucket=="cancel")|"  FAIL \(.name)"' || true
                 exit 1
               fi
               # A pending bucket is not green. CLEAN only speaks for the *required*
               # contexts, so a non-required check still running used to merge (#1166).
               if ! pending=$(printf '%s' "$checks_json" | jq -r '[.[]|select(.bucket=="pending")]|length'); then
-                echo "::error title=Dependabot auto-merge::cannot count the pending checks for #$pr; refusing to merge on missing evidence"
+                echo "::error title=Dependabot auto-merge::cannot count the pending checks for " \
+                  "#$pr; refusing to merge on missing evidence"
                 exit 1
               fi
               if [ "$pending" != "0" ]; then
@@ -137,7 +148,8 @@ jobs:
               # not the test — the value has to look like a commit SHA before it can
               # pin a merge.
               if ! [[ "$head_sha" =~ ^[0-9a-f]{7,40}$ ]]; then
-                echo "::error title=Dependabot auto-merge::cannot name the inspected head for #$pr (got '$head_sha'); refusing to merge blind"
+                echo "::error title=Dependabot auto-merge::cannot name the inspected head for " \
+                  "#$pr (got '$head_sha'); refusing to merge blind"
                 exit 1
               fi
               echo "all checks green and branch is current; merging #$pr at ${head_sha:0:8}"
@@ -154,11 +166,13 @@ jobs:
                 exit 1
                 ;;
               UNSTABLE)
-                echo "::error title=Dependabot auto-merge::#$pr has a non-required check failing; leaving it for a human"
+                echo "::error title=Dependabot auto-merge::#$pr has a non-required check " \
+                  "failing; leaving it for a human"
                 # `|| true`: `gh pr checks` exits non-zero when a check fails, and the
                 # step runs under `set -e`, so without this the listing below could end
                 # the step before printing the check that caused the refusal.
-                gh pr checks "$pr" --json name,bucket --jq '.[]|select(.bucket=="fail" or .bucket=="cancel")|"  FAIL \(.name)"' || true
+                gh pr checks "$pr" --json name,bucket \
+                  --jq '.[]|select(.bucket=="fail" or .bucket=="cancel")|"  FAIL \(.name)"' || true
                 exit 1
                 ;;
               BEHIND|BLOCKED)

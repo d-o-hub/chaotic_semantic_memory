@@ -42,7 +42,7 @@ What actually happened.
 <details>
 <summary>Click to expand</summary>
 
-```
+```text
 Paste logs here
 ```
 

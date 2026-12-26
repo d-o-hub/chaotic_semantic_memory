@@ -8,10 +8,10 @@ metadata:
   description: Production Rust crate for AI memory systems
   format_version: "2.0"
   last_updated: 2026-12-12
-  
+
 mission:
   statement: Build and maintain chaotic_semantic_memory as a production Rust crate for AI memory systems
-  scope: 
+  scope:
     - Echo State Network reservoir computing
     - Hyperdimensional vector operations
     - Semantic concept storage and retrieval
@@ -24,44 +24,46 @@ constraints:
       value: 500
       unit: lines
       description: Source files must not exceed 500 lines of code
-      
+
     - name: max_loc_skill
       value: 250
       unit: lines
       description: SKILL.md files in .agents/skills/ must not exceed 250 LOC
       details: Move detail to reference/, scripts/, or assets/
-      
+
     - name: database_libsql
       value: "libsql"
       forbidden: "turso-client"
       description: Must use libsql, never turso-client
-      
+
     - name: async_runtime
       value: "tokio"
       pattern: "async/await"
       description: Use Tokio async/await for all I/O operations
-      
+
     - name: cpu_parallelism
       value: "rayon"
       description: Use Rayon for CPU parallelism
-      
+
     - name: error_handling
       pattern: "Result<T, Error>"
       description: All fallible public APIs must return Result<T, Error>
-      
+
     - name: spectral_radius
       min: 0.9
       max: 1.1
       description: Reservoir spectral radius must stay in [0.9, 1.1]
-      
+
     - name: wasm_threading
       gate: "#[cfg(not(target_arch = \"wasm32\"))]"
       description: WASM threading paths must be gated
-      
+
     - name: no_magic_numbers
       value: true
-      description: No hardcoded runtime settings or magic numbers; use named constants and configurable env/config values
-      
+      description: >-
+        No hardcoded runtime settings or magic numbers; use named constants and configurable
+        env/config values
+
   soft:
     - name: branch_protection
       description: main branch is protected on GitHub; all changes require PR with passing CI
@@ -73,7 +75,7 @@ architecture:
       purpose: 10240-bit hyperdimensional vectors with SIMD operations
       public_types:
         - HVec10240
-      
+
     - name: reservoir
       file: crates/csm-core-lib/src/reservoir.rs
       purpose: Echo State Network with chaotic dynamics
@@ -82,7 +84,7 @@ architecture:
         - ChaoticReservoir
       constraints:
         - spectral_radius_invariant
-      
+
     - name: singularity
       file: src/singularity.rs
       purpose: Episode-free concept storage and semantic search
@@ -90,7 +92,7 @@ architecture:
         - Singularity
         - Concept
         - ConceptBuilder
-      
+
     - name: persistence
       file: src/persistence.rs
       purpose: Database persistence via libsql
@@ -98,14 +100,14 @@ architecture:
         - Persistence
       native_only: true
       wasm_stub: src/persistence_wasm.rs
-      
+
     - name: framework
       file: src/framework.rs
       purpose: Main orchestration framework
       public_types:
         - ChaoticSemanticFramework
         - FrameworkBuilder
-      
+
     - name: error
       file: crates/csm-core-lib/src/error.rs
       purpose: Error types and Result alias
@@ -143,14 +145,14 @@ data_flow:
         - framework: "ChaoticSemanticFramework.inject_concept()"
         - singularity: "Singularity.inject()"
         - optional: "Persistence.save_concept()"
-        
+
     - name: semantic_query
       steps:
         - input: "HVec10240 query + top_k"
         - framework: "ChaoticSemanticFramework.probe()"
         - singularity: "Singularity.find_similar()"
         - output: "Vec<(id, similarity)>"
-        
+
     - name: temporal_processing
       steps:
         - input: "Sequence of Vec<f32>"
@@ -163,33 +165,33 @@ key_files:
   configuration:
     - path: Cargo.toml
       purpose: Dependencies and features
-      
+
   source_root:
     - path: src/lib.rs
       purpose: Crate root and prelude
       exports: [MemoryError, Result, ChaoticSemanticFramework, FrameworkBuilder, HVec10240, Concept, ConceptBuilder]
-      
+
   planning:
     - path: plans/GOAP_STATE.md
       purpose: Current world state
-      
+
     - path: plans/GOALS.md
       purpose: Project goals and targets
-      
+
     - path: plans/ACTIONS.md
       purpose: GOAP action plan
-      
+
   architecture_docs:
     - path: docs/architecture/context.yaml
       purpose: This file - LLM context source
-      
+
     - path: docs/architecture/agents-context.drawio
       purpose: Tier-2 visual diagram (hand-maintained)
-      
+
   ci:
     - path: .github/workflows/ci.yml
       purpose: CI pipeline
-      
+
   adrs:
     - path: plans/ADR_REGISTRY.md
       purpose: ADR registry index (the decision files themselves live under plans/adr/)
@@ -202,22 +204,22 @@ validation:
   gates:
     - name: check
       command: cargo check
-      
+
     - name: test
       command: cargo test --all-features
-      
+
     - name: format
       command: cargo fmt --check
-      
+
     - name: clippy
       command: cargo clippy --all-targets --all-features -- -D warnings
-      
+
     - name: loc
       command: scripts/validate.sh (includes LOC check)
-      
+
     - name: wasm
       command: cargo check --target wasm32-unknown-unknown
-      
+
     - name: fuzz
       command: cargo +nightly fuzz run hvec_from_bytes
 
@@ -226,14 +228,14 @@ validation:
 
   script: scripts/validate.sh
   description: Run before commit
-  
+
   performance_targets:
     - name: reservoir_step_50k
       target: "< 100μs"
-      
+
     - name: turso_roundtrip
       target: "< 20ms"
-      
+
     - name: memory_10m_concepts
       target: "< 12MB"
       status: not_supported
@@ -250,7 +252,7 @@ validation:
         a 1280-byte HVec10240 per concept (plus index copies) and writes it
         twice (concept + version rows); the 2026-09-17 scale evidence fits
         RSS = 2880665 B + 4691 B x concepts with 0.29% held-out error at 100k.
-      
+
     - name: wasm_binary_size
       target: "< 800000 B"
 
@@ -258,25 +260,25 @@ workflow:
   before_commit:
     - run: scripts/validate.sh
     - ensure: All gates pass
-    
+
   commit_format:
     type: Conventional Commits
     pattern: "<type>(<scope>): <description>"
     example: "feat(reservoir): add SIMD hypervector operations"
-    
+
   learning_loop:
     - step: 1
       action: Record what worked in progress/LEARNINGS.md
-      
+
     - step: 2
       action: Record progress in progress/PROGRESS.md
-      
+
     - step: 3
       action: Check source files against the LOC limit
-      
+
     - step: 4
       action: Run test + bench gates
-      
+
     - step: 5
       action: Commit with Conventional Commits format
 

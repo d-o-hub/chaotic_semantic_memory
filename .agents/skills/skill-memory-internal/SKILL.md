@@ -117,8 +117,14 @@ csm --database "$CSM_MEMORY_DB" associate \
 
 - Write only concrete observations and outcomes.
 - Include enough metadata to replay context (`operation`, `context`, `result`, `timestamp`).
-- Verify the write at database level, not from the inject exit code alone: `stats` reports the concept count, and `query`/`probe` must return the new id.
-- Always pass `--database "$CSM_MEMORY_DB"`. Omitting it falls back to git-local storage (`.git/memory-index/csm.db`, per-clone) while still printing `✓ concept injected`, so the write reports success and the shared page database does not change (measured 2026-12-21: three such writes left `.agents/csm-memory/skill-memory.db` at 41 concepts and added their rows to the existing per-clone `.git/memory-index/csm.db`, which already held a 2026-12-04 entry). `scripts/test-skill-memory-doc.sh` catches this only because its `stats`/`get` assertions read the redirected database.
+- Verify the write at database level, not from the inject exit code alone: `stats` reports the concept count, and
+  `query`/`probe` must return the new id.
+- Always pass `--database "$CSM_MEMORY_DB"`. Omitting it falls back to git-local storage (`.git/memory-index/csm.db`,
+  per-clone) while still printing `✓ concept injected`, so the write reports success and the shared page database does
+  not change (measured 2026-12-21: three such writes left `.agents/csm-memory/skill-memory.db` at 41 concepts and added
+  their rows to the existing per-clone `.git/memory-index/csm.db`, which already held a 2026-12-04 entry).
+  `scripts/test-skill-memory-doc.sh` catches this only because its `stats`/`get` assertions read the redirected
+  database.
 - Keep this memory local and non-sensitive (`.agents/csm-memory/` is gitignored).
 
 ## Quick Validation

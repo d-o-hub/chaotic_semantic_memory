@@ -70,7 +70,7 @@ it does not run their non-Cargo gates.
 
 We use [Conventional Commits](https://www.conventionalcommits.org/):
 
-```
+```text
 <type>(<scope>): <description>
 
 <body>
@@ -125,7 +125,8 @@ cargo test --test property_based
 
 ## Profiling
 
-To profile the application with `perf` or `flamegraph` while maintaining release-level optimizations, use the `profiling` profile:
+To profile the application with `perf` or `flamegraph` while maintaining release-level optimizations, use the
+`profiling` profile:
 
 ```bash
 # Build with profiling symbols preserved
@@ -173,7 +174,8 @@ scripts/release-manager.sh full X.Y.Z --dry-run
 
 ### 4. Execute Release
 
-Perform the release. This will bump the version, update `CHANGELOG.md` using `git-cliff`, sync versions across the codebase, create a git tag, and push to GitHub.
+Perform the release. This will bump the version, update `CHANGELOG.md` using `git-cliff`, sync versions across the
+codebase, create a git tag, and push to GitHub.
 
 ```bash
 scripts/release-manager.sh full X.Y.Z --yes
@@ -183,6 +185,7 @@ scripts/release-manager.sh full X.Y.Z --yes
 
 After the reviewed commit lands on `main`, the release workflow is triggered by
 successful completion of the matching CI workflow. GitHub Actions then:
+
 1. Build and publish workspace crates to crates.io.
 2. Build and publish WASM bindings to npm.
 3. Build and publish the CLI to npm.

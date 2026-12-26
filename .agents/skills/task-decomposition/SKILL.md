@@ -15,7 +15,7 @@ description: Break complex tasks into atomic, dependency-ordered goals. Use for 
 
 ## Process
 
-```
+```text
 1. Define Outcome
    - What does "done" look like?
    - Acceptance criteria
@@ -48,21 +48,26 @@ description: Break complex tasks into atomic, dependency-ordered goals. Use for 
 ## Dependency Patterns
 
 ### Sequential (Blocking Chain)
-```
+
+```text
 Task A (no deps) → Task B (depends on A) → Task C (depends on B)
 ```
+
 Use `addBlockedBy` to enforce order.
 
 ### Parallel (Independent)
-```
+
+```text
 Task A ─┐
 Task B ─┼─→ Integration Task (depends on A, B, C)
 Task C ─┘
 ```
+
 Tasks A, B, C can run concurrently.
 
 ### Mixed
-```
+
+```text
 Task A → Task B ─┐
                  ├─→ Task E
 Task C → Task D ─┘

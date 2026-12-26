@@ -40,7 +40,7 @@ jobs:
       run: |
         # Get open PRs without hold-for-next or deferred labels
         OPEN_PRS=$(gh pr list --state open --json number,title,labels \
-          --jq '[.[] | select(.labels == null or all(.labels[].name; . != "hold-for-next" and . != "deferred"))] | length')
+          --jq '[.[]|select(.labels == null or all(.labels[].name; . != "hold-for-next" and . != "deferred"))]|length')
 
         if [ "$OPEN_PRS" -gt 0 ]; then
           echo "❌ Found $OPEN_PRS open PRs without hold-for-next/deferred labels"
@@ -168,7 +168,9 @@ jobs:
     - name: Benchmark workspace unit tests
       run: cargo test --manifest-path benchmarks/Cargo.toml --locked --quiet
     - name: Run benchmark
-      run: cargo run --manifest-path benchmarks/Cargo.toml -- --dataset-dir benchmarks/datasets/v1/small --mode retrieval-only --out-dir benchmarks/results/pre-release
+      run: >-
+        cargo run --manifest-path benchmarks/Cargo.toml -- --dataset-dir benchmarks/datasets/v1/small
+        --mode retrieval-only --out-dir benchmarks/results/pre-release
     - name: Verify outputs
       run: |
         if [ ! -f benchmarks/results/pre-release/summary.json ]; then echo "Missing summary.json"; exit 1; fi

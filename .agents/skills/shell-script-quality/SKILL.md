@@ -14,7 +14,7 @@ description: Ensure shell scripts pass ShellCheck linting and have BATS tests fo
 
 ## Process
 
-```
+```text
 1. Write Script
    - Follow ShellCheck-compliant patterns from start
    - Use set -euo pipefail for strict mode

@@ -21,7 +21,7 @@ Measure and report on skill effectiveness.
 
 ## Process
 
-```
+```text
 ┌─────────────────────────────────────────────────┐
 │  1. DEFINE: Set benchmark and success criteria  │
 │  2. RUN: Execute skill on test cases             │
@@ -186,7 +186,7 @@ Skills can self-evaluate:
 
 ## Example Evaluation
 
-```
+```text
 User: "Evaluate the rust-development skill"
 
 Agent: [Skill Evaluator activated]

@@ -1,6 +1,7 @@
 # Chaotic Semantic Memory Benchmarks
 
-This directory contains the `do-chaotic-semantic-memory-bench` crate, a reusable benchmark suite for evaluating chaotic semantic memory systems.
+This directory contains the `do-chaotic-semantic-memory-bench` crate, a reusable benchmark suite for evaluating chaotic
+semantic memory systems.
 
 ## Features
 

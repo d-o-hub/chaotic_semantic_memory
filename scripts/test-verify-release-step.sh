@@ -840,10 +840,13 @@ verifier = [s for s in yaml.safe_load(open(release_wf, encoding='utf-8'))['jobs'
             ['verify-release']['steps'] if str(s.get('name', '')).startswith('Verify complete')]
 if len(verifier) != 1:
     sys.exit('fixture: expected 1 verify-release step, found %d' % len(verifier))
-match = re.search(r'^[ \t]*CRATES_PUBLISHED="([^"]*)"', verifier[0]['run'], re.M)
-if not match:
-    sys.exit('fixture: verify-release no longer builds CRATES_PUBLISHED as one list')
-verify_set = match.group(1).split()
+# The set may be built by one assignment or by `CRATES_PUBLISHED="..."` followed by
+# `CRATES_PUBLISHED+="..."` continuations: the line-length gate (#1197) forces the
+# second form, and what this case compares is the *set*, not how the shell spells it.
+parts = re.findall(r'^[ \t]*CRATES_PUBLISHED\+?="([^"]*)"', verifier[0]['run'], re.M)
+if not parts:
+    sys.exit('fixture: verify-release no longer builds CRATES_PUBLISHED')
+verify_set = ' '.join(parts).split()
 for name, rows in (('publish_set', publish_set), ('member_set', member_set),
                    ('verify_set', verify_set)):
     open('%s/%s.txt' % (test_dir, name), 'w', encoding='utf-8').write('\n'.join(rows) + '\n')

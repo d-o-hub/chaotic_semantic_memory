@@ -4,9 +4,11 @@
 
 This directory contains a reusable benchmark workspace for memory-system evaluation.
 
-The benchmark must measure retrieval quality, answer quality, abstention behavior, latency, storage cost, and token cost with deterministic reproducibility.
+The benchmark must measure retrieval quality, answer quality, abstention behavior, latency, storage cost, and token cost
+with deterministic reproducibility.
 
-This AGENTS.md is intentionally local to `benchmarks/` and must be treated as independent from root-level project instructions unless a task explicitly requires root integration.
+This AGENTS.md is intentionally local to `benchmarks/` and must be treated as independent from root-level project
+instructions unless a task explicitly requires root integration.
 
 ## Principles
 
@@ -33,19 +35,22 @@ The benchmark uses **hybrid retrieval** (BM25 + HDC) with query-length-dependent
 | 5-8 | 40% | 60% | Semantic takes over |
 | 9+ | 20% | 80% | Full semantic mode (natural language questions) |
 
-**Key insight**: For short queries under 5 tokens, keyword search consistently outperforms semantic search. Users searching for exact function names or error strings get poor results from embeddings alone.
+**Key insight**: For short queries under 5 tokens, keyword search consistently outperforms semantic search. Users
+searching for exact function names or error strings get poor results from embeddings alone.
 
 **Implementation**: See `memory_adapter.rs` - uses `compute_weights()` and `merge_results()` from `retrieval/hybrid.rs`.
 
 ## Required outputs
 
 Every benchmark run must write:
+
 - `summary.json`
 - `results.jsonl`
 - `report.md`
 - `run.json` (ADR-0108: the context `compare` needs; no timestamp, so a frozen-input re-run is byte-identical)
 
 Optional outputs:
+
 - `reader_cases.jsonl`
 - `latency_samples.jsonl`
 
@@ -54,11 +59,13 @@ All outputs must be written under `benchmarks/results/`.
 ## Supported modes
 
 ### retrieval-only
+
 - No model calls.
 - No judge LLM.
 - Evaluate gold evidence retrieval only.
 
 ### reader-lite
+
 - Small fixed subset only.
 - Fixed prompt and config.
 - Strict token caps.
@@ -85,6 +92,7 @@ All outputs must be written under `benchmarks/results/`.
 ## Scoring rules
 
 Required:
+
 - Recall@1
 - Recall@5
 - Recall@10
@@ -97,6 +105,7 @@ Required:
 - peak memory bytes
 
 Optional in reader mode:
+
 - exact match
 - span match
 - prompt tokens
@@ -111,6 +120,7 @@ Optional in reader mode:
 ## Reporting rules
 
 Reports must:
+
 - avoid hype
 - avoid leaderboard framing
 - state dataset version
@@ -123,6 +133,7 @@ Reports must:
 ## Change management
 
 Any change to:
+
 - metric definitions
 - dataset schema
 - config semantics

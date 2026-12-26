@@ -9,6 +9,7 @@ use chaotic_semantic_memory::prelude::*;
 ```
 
 This exports:
+
 - `HVec10240`, `ChaoticSemanticFramework`, `FrameworkBuilder`
 - `Concept`, `ConceptBuilder`, `MemoryError`, `Result`
 

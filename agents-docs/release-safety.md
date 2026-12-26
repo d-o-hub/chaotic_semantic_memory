@@ -1,17 +1,22 @@
 # Release Safety Requirements
 
-**CRITICAL: Never release with failing CI. `release.yml` is triggered by a `v*` tag push (or a tagged `workflow_dispatch`), and its `validate` job refuses to publish unless **both** the `CI` run and the `Pre-Release Gate` run for the exact tagged commit are `completed/success`. Tags are cut by `auto-release.yml`'s `ship` job (which only tags a `main` tip whose CI just went green), or by a human — never by `release.yml` itself.**
+**CRITICAL: Never release with failing CI. `release.yml` is triggered by a `v*` tag push (or a tagged
+`workflow_dispatch`), and its `validate` job refuses to publish unless **both** the `CI` run and the `Pre-Release Gate`
+run for the exact tagged commit are `completed/success`. Tags are cut by `auto-release.yml`'s `ship` job (which only
+tags a `main` tip whose CI just went green), or by a human — never by `release.yml` itself.**
 
 Tag ownership and the trigger model are decided in **ADR-0106** (superseding ADR-0042's trigger
 section); crates.io publishing from a dispatch workflow stays in **ADR-0104**.
 
 ## Artifact Channels
+
 - **Rust Library:** `chaotic_semantic_memory` (crates.io / cargo)
 - **JS/WASM Library:** `@d-o-hub/chaotic_semantic_memory` (npm WASM)
 - **CLI Tool:** `@d-o-hub/csm` (npm CLI)
 Refer to `.agents/skills/dist-channel-selection/SKILL.md` for canonical commands.
 
 ## Pre-Release Checklist (MANDATORY)
+
 1. **Verify CI passes on all platforms**: `gh run list --workflow=ci.yml --limit 3`. Read the *gate* run the
    same way but never at run level: `release.yml` accepts the **newest** `pre-release-gate` run for the SHA on
    its `status`/`conclusion` alone, while every real gate job requires
@@ -81,11 +86,13 @@ to consume the whole job cap and report the run `cancelled` with no rows at all 
 46761220163).
 
 ## Platform-Specific Notes
+
 - **macOS arm64**: NEON SIMD intrinsics require explicit unsafe blocks
 - **Windows x64**: CI uses `--locked` flag, Cargo.lock must match Cargo.toml
 - **WASM**: Size gate checks library (~870KB), not CLI binary (~5KB)
 
 ## crates.io Trusted Publishing (operator setup, one time)
+
 1. For **each** of the nine crates — `csm-chaos`, `csm-core-lib`, `csm-traits`, `csm-embedding`,
    `csm-memory`, `csm-retrieval`, `csm-persistence`, `chaotic_semantic_memory`, `csm-duckdb` — open
    that crate's *Trusted Publishing* page on crates.io and add a publisher with owner `d-o-hub`,
@@ -110,6 +117,7 @@ to consume the whole job cap and report the run `cancelled` with no rows at all 
    (created 2026-02-19, last updated 2026-07-22) is what #967's nine 403s were rejected against.
 
 ## Common Deployment Failures & Recovery
+
 1. **crates.io name conflicts**: Workspace crate names may be taken. Rename before first publish (e.g., `csm-core` -> `csm-core-lib`).
 2. **Environment protection — measure, don't assume.** This doc long claimed a "default 15 min wait timer
    on the crates.io environment"; measured 2026-10-31, `crates.io`, `npm` and `npm-cli` all have
