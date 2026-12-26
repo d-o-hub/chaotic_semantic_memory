@@ -20,7 +20,7 @@ Template-driven skill creation with evaluation criteria.
 
 ## Process
 
-```
+```text
 ┌─────────────────────────────────────────────────┐
 │  1. DEFINE: Identify trigger conditions         │
 │  2. DRAFT: Write SKILL.md from template         │
@@ -31,7 +31,7 @@ Template-driven skill creation with evaluation criteria.
 
 ## Directory Structure
 
-```
+```text
 .agents/skills/<skill-name>/
   SKILL.md          # Required: skill definition
   examples/         # Optional: usage examples
@@ -80,6 +80,7 @@ Links to related files (@file.md style)
 ### 1. Define Trigger Conditions
 
 Identify when this skill should activate:
+
 - What user requests match?
 - What code patterns trigger it?
 - What context is required?
@@ -94,6 +95,7 @@ touch .agents/skills/<skill-name>/SKILL.md
 ```
 
 Key sections:
+
 - **Frontmatter**: `name` and `description` (required)
 - **When to Use**: Specific trigger conditions
 - **Process**: Clear, actionable steps
@@ -141,7 +143,7 @@ ls -la .agents/skills/<skill-name>/
 
 ## Example: Creating a Skill
 
-```
+```text
 User: "Create a skill for managing database migrations"
 
 Agent: [Skill Creator activated]

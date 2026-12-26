@@ -74,10 +74,12 @@ Triggered by successful completion of the `CI` workflow on `main` (and by a
 fail-closed manual dispatch). It uses the completed workflow's `head_sha`, not
 the SHA of a later workflow run:
 
-1. **validate** — Extract version from Cargo.toml, verify CI + gate for the target SHA, ensure the tag exists, validate package assembly
+1. **validate** — Extract version from Cargo.toml, verify CI + gate for the target SHA, ensure the tag exists, validate
+   package assembly
 2. **build-artifacts** — Build release binary + WASM, create tarballs
 3. **create-github-release** — Upload artifacts, extract changelog notes
-4. **publish-crates** — Exchange a GitHub OIDC token for a short-lived crates.io token and publish the nine crates in dependency order
+4. **publish-crates** — Exchange a GitHub OIDC token for a short-lived crates.io token and publish the nine crates in
+   dependency order
 5. **verify-release** — Probe all nine crates.io index paths, both npm packages and every expected release asset
 6. **notify** — Report the release verdict with per-job status
 
@@ -93,6 +95,7 @@ index paths independently, so a release whose publish failed or never ran stays 
 
 The npm package is published by the npm distribution job owned by the release
 workflow; there is no separate `npm-publish.yml` workflow:
+
 - Builds the WASM package via `scripts/build-wasm.sh release-web` (the same script and mode CI smoke-tests)
 - Publishes `@d-o-hub/chaotic_semantic_memory` to npm
 - Includes npm provenance (`--provenance`)
@@ -127,6 +130,7 @@ nothing. A real release omits the dry-run flag.
 ### GitHub Pages (`pages.yml`)
 
 Triggered by push to `main` (book/ changes):
+
 - Builds mdBook documentation
 - Generates API docs via `cargo doc`
 - Deploys to GitHub Pages

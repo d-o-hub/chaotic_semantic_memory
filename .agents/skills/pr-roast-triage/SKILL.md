@@ -48,6 +48,7 @@ gh api repos/<owner>/<repo>/check-runs/<job_id>/annotations \
 ```
 
 Known infra flakes (re-run, do not "fix code"):
+
 - `hosted runner lost communication` → CodeQL/runner loss, pre-existing.
 - External-only red (Codacy/Sonar) with all GitHub checks green → code issue, real.
 
@@ -58,49 +59,22 @@ annotation is red. Set `with: use-flakehub: false`; read `check-runs/<job>/annot
 
 ## Step 3 — Duplicate detection (same base blob + same hunk)
 
-Bot swarms file near-identical PRs. Compare, don't assume:
-
-```bash
-gh pr diff <a> --name-only
-gh pr diff <b> 2>/dev/null | sed -n '1,80p'   # same base hash? same function?
-```
-
-Same file + same base blob + same effect = duplicates. Keep exactly one:
-1. Green CI beats mergeable-but-red.
-2. Fewest unrelated files (no `export.json` timestamp, no lockfile churn).
-3. Backward-compat wrapper kept beats private-fn signature break.
-4. Newest branch (rebases cleanest onto latest main).
-
-Close the losers with reason `superseded by #<keeper>`.
-
-**A live duplicate can hold coverage the keeper lacks — fold, then dominate.** Diff the rival's *test*
-files, not just its source: #834 proved the SIGTERM path on `csm mcp serve --transport streamable-http`
-while the keeper #836 covered only `watch`. Take that dimension into the keeper's harness and say the
-competitor supplied it; two agents reaching the same design independently is the cheapest confirmation.
-
-**Closed predecessors are duplicates too — and `gh pr list` cannot see them.** A bot re-files the same
-finding under a new task id, so grep the roast records for the *symbol* before writing a fresh verdict:
-
-```bash
-grep -rn '<symbol_or_function>' plans/PR_ROAST_*.md
-```
-
-If the idea was already measured and closed (this happened to `HVec10240::permute`'s zero-shift branch:
-#800 measured → closed no-impact, #814 re-filed the same 3 lines with no evidence), the resubmission
-inherits the old verdict. Close it citing the recorded numbers; do not re-litigate. Rule 17: a
-resubmission must bring the evidence the earlier roast demanded, not restate the claim — and check the
-claim's *mechanism* sentence against the code, since both PRs asserted a zero-copy win that a by-value
-`-> Self` return rules out.
-A predecessor closed **without** a valid measurement passes on the *demand*, not a verdict — and a predecessor closed **with** one still does not export its *framing*: #956 inherited #900's `csm-chaos is invisible to CI` headline long after `ci.yml` grew a `cargo test -p csm-chaos` job. Re-measure every environment claim before reusing it (grep the workflow, the profile, the default-members).
-- **An empty branch is a resubmission to catch by content (2026-10-09, #860).** `gh pr diff` + `changed_files: 0` + empty `git diff <merge-base>..<head> --stat` = the PR merges nothing.
+Bot swarms file near-identical PRs: compare the diffs, never assume. The comparison commands, the
+keep-exactly-one rules, folding a closed rival's test coverage into the keeper, and the resubmissions
+`gh pr list` cannot see: `references/duplicate-detection.md`.
 
 ## Step 4 — Roast rubric (every keeper PR)
 
 - **Atomicity**: one logical change. Mega-PRs (>5 files across concerns) must split.
-- **Title honesty**: the title must describe the diff (`re-export` hiding a BFS cap = reject/retitle), and a body or rationale comment must describe a *measured* one: a prediction reads as a prediction (#953's race has never refused a release — nothing reached the step), and every quoted number is re-measured (my first "slowest gate pass 5m38s" was a *failure* run).
+- **Title honesty**: the title must describe the diff (`re-export` hiding a BFS cap = reject/retitle), and a body or
+  rationale comment must describe a *measured* one: a prediction reads as a prediction (#953's race has never refused a
+  release — nothing reached the step), and every quoted number is re-measured (my first "slowest gate pass 5m38s" was a
+  *failure* run).
 - **commitlint scope**: must exist in `commitlint.config.cjs` `scope-enum`
   (`perf(hyperdim)` fails; only listed scopes pass).
-- **Rationale comments**: never deleted to "shorten" (`Never delete rationale comments`). Under 500 LOC gate pressure, bot PRs may attempt to strip docstrings/comments to make room for new code. Reject/roast this behavior; require extracting child submodules (e.g. `hyperdim_binary_serde.rs`) instead.
+- **Rationale comments**: never deleted to "shorten" (`Never delete rationale comments`). Under 500 LOC gate pressure,
+  bot PRs may attempt to strip docstrings/comments to make room for new code. Reject/roast this behavior; require
+  extracting child submodules (e.g. `hyperdim_binary_serde.rs`) instead.
   - Detail, with the #767 `grep -c ADR-0094` 3→3 verification, the surviving-tag
     rule, restore-for-symmetry, flipped test expectations, `const fn` → `fn`, and
     #816's dedup-deletes-prose case: `references/rationale-comments.md`.
@@ -131,7 +105,9 @@ A predecessor closed **without** a valid measurement passes on the *demand*, not
     bench. Trace the cited id to the changed lines and their guards: #763's bench passed both
     lists non-empty, so the changed helper never ran and the "after" timed unrelated code. An
     "after" that is *worse* is evidence against the claim, not neutral.
-  - State all three in the verdict: the benchmark reaches changed code, its input distribution exercises the affected case, and the measured direction/sign supports the claim. A `perf` → `refactor` title change never bypasses this evidence bar.
+  - State all three in the verdict: the benchmark reaches changed code, its input distribution exercises the affected
+    case, and the measured direction/sign supports the claim. A `perf` → `refactor` title change never bypasses this
+    evidence bar.
   - **A bench can be blind four ways (#800; #909/#891; #917; #977).** By its *arguments*
     (`permute(321)` skips the aligned path); by the *callee's fast path* (`make_candidates`
     prefills `1.0`, starving `rerank`); by a *flat corpus* (#917's equal-length posting lists);
@@ -150,7 +126,10 @@ A predecessor closed **without** a valid measurement passes on the *demand*, not
     passed the shape gate citing the other type's id, with "before" numbers matching no canonical
     median. Check the row exists in `plans/evidence/bench/canonical.json`; a baseline that cannot
     have produced "before" is assembled, not measured.
-- **A baseline mismatch is a discrepancy, not proof of fabrication; an overall failed run is not a job-level diagnosis.** A canonical mismatch makes the cited baseline unsupported, but proves neither no impact nor dishonesty without raw evidence. Before classifying CI, fetch every job (paginate) and read failing-step annotations; omitted rows remain unknown.
+- **A baseline mismatch is a discrepancy, not proof of fabrication; an overall failed run is not a job-level
+  diagnosis.** A canonical mismatch makes the cited baseline unsupported, but proves neither no impact nor dishonesty
+  without raw evidence. Before classifying CI, fetch every job (paginate) and read failing-step annotations; omitted
+  rows remain unknown.
 - **Correctness and impact are separate verdicts** (PR #763, 2026-09-24). Never
   let a correct diff pass on a bad claim, nor a good claim excuse a wrong one.
   Adjudicate each independently:
@@ -208,10 +187,18 @@ A predecessor closed **without** a valid measurement passes on the *demand*, not
   select only `workspace_default_members` (here the root package); build member features with `-p`.
 - **`export.json` / `Cargo.lock` noise**: timestamp-only or resolver-churn hunks
   must be dropped before merge.
-- **Bot comments** (Jules hello, Sonar/Codacy pass notes) are noise, not reviews. Zero human comments means no hidden requirements, but also no approval.
-- **GitHub CLI shapes that fail quietly**: `gh pr edit`/`gh issue view` break on deprecated `projectCards`; use explicit `--json` fields or `gh api -X PATCH …`. `gh pr close` has no `--comment-file`, and `--comment "$(cat f)"` expands backticks; use `gh pr comment <n> --body-file f`, close, then re-read open PRs.
-- **Workflow impact (codebase + engineering tooling)**: Verify whether changes affect skills (`.agents/skills/`), `AGENTS.md`, `HARNESS.md`, guardrails, or GitHub workflows (`.github/workflows/`). Reconcile and update workflow contracts before merge; CI green on code is never sufficient if workflow tooling drifts. A skill edit is bounded by the 250-line `SKILL.md` cap that `scripts/validate-skill-format.sh` enforces **inside `lint`** — a docs-only overrun reds a required context (#1089: 253 lines, 244 on `main`).
-  And a body saying the commit used `--no-verify` has run *no* hook: re-run the non-cargo `scripts/validate.sh` stages instead of accepting "all hook-covered checks were run directly".
+- **Bot comments** (Jules hello, Sonar/Codacy pass notes) are noise, not reviews. Zero human comments means no hidden
+  requirements, but also no approval.
+- **GitHub CLI shapes that fail quietly**: `gh pr edit`/`gh issue view` break on deprecated `projectCards`; use explicit
+  `--json` fields or `gh api -X PATCH …`. `gh pr close` has no `--comment-file`, and `--comment "$(cat f)"` expands
+  backticks; use `gh pr comment <n> --body-file f`, close, then re-read open PRs.
+- **Workflow impact (codebase + engineering tooling)**: Verify whether changes affect skills (`.agents/skills/`),
+  `AGENTS.md`, `HARNESS.md`, guardrails, or GitHub workflows (`.github/workflows/`). Reconcile and update workflow
+  contracts before merge; CI green on code is never sufficient if workflow tooling drifts. A skill edit is bounded by
+  the 250-line `SKILL.md` cap that `scripts/validate-skill-format.sh` enforces **inside `lint`** — a docs-only overrun
+  reds a required context (#1089: 253 lines, 244 on `main`).
+  And a body saying the commit used `--no-verify` has run *no* hook: re-run the non-cargo `scripts/validate.sh` stages
+  instead of accepting "all hook-covered checks were run directly".
 - **Multi-issue parent linkage**: a parent PR implementing several child issues declares each
   (`Fixes #A`, `Fixes #B`) in the body, so all issues close cleanly on merge.
 

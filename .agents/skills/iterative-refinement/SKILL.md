@@ -22,7 +22,7 @@ Test-fix-validate loops for complex changes requiring multiple iterations.
 
 ## Process
 
-```
+```text
 ┌─────────────────────────────────────────────────┐
 │  RED:    Run tests, identify failures           │
 │  GREEN:  Apply minimal fix to pass              │
@@ -70,6 +70,7 @@ cargo test --all-features --quiet
 ### Phase 3: REFACTOR - Optimize
 
 Once tests pass:
+
 1. Identify code smells
 2. Apply refactoring patterns
 3. Run tests after each change
@@ -112,6 +113,7 @@ Track each iteration:
 ## Exit Criteria
 
 Stop when ALL conditions are met:
+
 - [ ] All tests pass
 - [ ] Coverage meets threshold
 - [ ] No clippy warnings
@@ -120,7 +122,7 @@ Stop when ALL conditions are met:
 
 ## Example Workflow
 
-```
+```text
 User: "Refactor the reservoir module"
 
 Agent: [Iterative Refinement activated]

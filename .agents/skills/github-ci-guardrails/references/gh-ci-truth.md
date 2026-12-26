@@ -10,6 +10,7 @@ gh run view <run-id> --log-failed
 ```
 
 Rules:
+
 - Do not mark complete if required checks are pending/failing.
 - Prefer PR check status over local inference.
 

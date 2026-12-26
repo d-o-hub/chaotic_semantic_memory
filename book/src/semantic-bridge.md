@@ -1,6 +1,7 @@
 # Semantic Bridge
 
-`SemanticBridge` provides symbolic concept expansion on top of deterministic HDC recall, combining concept-graph traversal with vector similarity for hybrid retrieval.
+`SemanticBridge` provides symbolic concept expansion on top of deterministic HDC recall, combining concept-graph
+traversal with vector similarity for hybrid retrieval.
 
 ## Why It Exists
 
@@ -265,4 +266,5 @@ final = deterministic_weight × deterministic
       + semantic_weight     × semantic
 ```
 
-Tune via `BridgeConfig` to control the balance between exact HDC recall and concept expansion. Higher `deterministic_weight` favors precision; higher `concept_weight` favors broader semantic recall.
+Tune via `BridgeConfig` to control the balance between exact HDC recall and concept expansion. Higher
+`deterministic_weight` favors precision; higher `concept_weight` favors broader semantic recall.

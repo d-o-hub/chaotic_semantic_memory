@@ -4,9 +4,10 @@ OIDC-based authentication for crates.io and npm without long-lived tokens.
 
 ## Overview
 
-Trusted Publishing uses OpenID Connect (OIDC) to verify CI/CD workflow identity and issue short-lived tokens (30 min expiry). This eliminates the security risks of long-lived API tokens.
+Trusted Publishing uses OpenID Connect (OIDC) to verify CI/CD workflow identity and issue short-lived tokens (30 min
+expiry). This eliminates the security risks of long-lived API tokens.
 
-```
+```text
 ┌──────────────┐     ┌─────────────┐     ┌───────────────┐
 │ GitHub       │────▶│ OIDC Token  │────▶│ crates.io/npm │
 │ Actions      │     │ (short-lived)│     │ (verifies)    │
@@ -40,10 +41,11 @@ cheapest way to prove the configs match, because the exchange happens before any
 ### Setup Steps
 
 1. **Initial Publish** (one-time, requires API token):
+
    ```bash
    # Login to crates.io
    cargo login
-   
+
    # Publish initial version
    cargo publish
    ```
@@ -122,6 +124,7 @@ so a bearer token — valid or not — never returns 200. Do not build a gate on
 ### Setup Steps (Official 2026 Process)
 
 1. **Initial Publish** (one-time, requires npm automation token):
+
    ```bash
    npm login --registry=https://registry.npmjs.org/
    # Use automation token from https://www.npmjs.com/settings/tokens
@@ -191,16 +194,18 @@ jobs:
 
 npm Trusted Publishers verify the OIDC token's `workflow` claim against the configured workflow filename:
 
-```
+```text
 npmjs config: release.yml → OIDC workflow claim: release.yml → ✓ MATCH
 npmjs config: release.yml → OIDC workflow claim: npm-publish.yml → ✗ E404
 ```
 
 **Real-world failure pattern**:
+
 - v0.3.1: Published from `release.yml` → OIDC success
 - v0.3.2: Published from `npm-publish.yml` → OIDC E404 (same package, same Trusted Publisher)
 
 **Solution**: Configure Trusted Publisher for ALL workflows that publish:
+
 1. Go to npmjs.com → Package → Settings → Trusted Publishers
 2. Add entries for each workflow:
    - `release.yml` (for unified releases)
@@ -209,6 +214,7 @@ npmjs config: release.yml → OIDC workflow claim: npm-publish.yml → ✗ E404
 ### Verification
 
 After successful publish:
+
 ```bash
 # Check package exists
 npm view @d-o-hub/chaotic_semantic_memory

@@ -5,7 +5,8 @@ Three-layer defense against CHANGELOG formatting issues that cause release failu
 ## Problem Statement
 
 **v0.2.9 npm publish failed** due to duplicate CHANGELOG header:
-```
+
+```text
 ## [0.2.9]           ← Duplicate (broken)
 ## [0.2.9] - 2026-04-06  ← Correct format
 ```
@@ -19,6 +20,7 @@ This broke awk extraction in release workflow, resulting in empty release notes.
 **Location**: `.github/workflows/release.yml` lines 195-211
 
 **Checks**:
+
 1. Version header exists: `## [VERSION]`
 2. **NO duplicate headers** (guards against the exact v0.2.9 issue)
 3. Header has date: `## [VERSION] - YYYY-MM-DD`
@@ -26,11 +28,12 @@ This broke awk extraction in release workflow, resulting in empty release notes.
 **Failure Mode**: Blocks release before tag creation
 
 **Example**:
+
 ```yaml
 - name: Verify changelog entry exists
   run: |
     VERSION="${{ steps.version.outputs.version }}"
-    
+
     # Guardrail: Check for duplicate headers
     HEADER_COUNT=$(grep -c "^## \\[${VERSION}\\]" CHANGELOG.md || true)
     if [ "$HEADER_COUNT" -gt 1 ]; then
@@ -44,6 +47,7 @@ This broke awk extraction in release workflow, resulting in empty release notes.
 **Location**: `scripts/sync-version.sh` lines 52-78
 
 **Checks**:
+
 1. `[Unreleased]` section exists (required by Keep a Changelog)
 2. **No existing headers for target version** (prevents duplicates)
 3. Version link entry at bottom (optional warning)
@@ -51,6 +55,7 @@ This broke awk extraction in release workflow, resulting in empty release notes.
 **Failure Mode**: Blocks version sync before commit
 
 **Example**:
+
 ```bash
 validate_changelog() {
   # Check for duplicate version headers
@@ -67,12 +72,14 @@ validate_changelog() {
 **Location**: `scripts/pre-commit.sh` lines 30-49
 
 **Checks**:
+
 1. **No duplicate headers across ALL versions** (catches any duplicates)
 2. All version headers have dates (except [Unreleased])
 
 **Failure Mode**: Blocks commit before push
 
 **Example**:
+
 ```bash
 # Check for duplicate version headers
 DUPLICATES=$(grep "^## \\[" CHANGELOG.md | cut -d'[' -f2 | cut -d']' -f1 | sort | uniq -d)
@@ -84,7 +91,7 @@ fi
 
 ## Validation Flow
 
-```
+```text
 Developer writes CHANGELOG
     ↓
 [1] Pre-commit hook validates format
@@ -142,6 +149,7 @@ bash scripts/sync-version.sh 0.3.0
 ## CHANGELOG Requirements
 
 **Required Format**:
+
 ```markdown
 ## [Unreleased]
 
@@ -158,6 +166,7 @@ bash scripts/sync-version.sh 0.3.0
 ```
 
 **Common Mistakes**:
+
 - ❌ Duplicate headers: `## [0.2.9]` appears twice
 - ❌ Missing date: `## [0.2.9]` (should be `## [0.2.9] - YYYY-MM-DD`)
 - ❌ Missing Unreleased: No `## [Unreleased]` section

@@ -43,6 +43,7 @@ engines:
 ## Validation
 
 Validate your configuration locally using the Codacy Analysis CLI:
+
 ```bash
 codacy-analysis-cli validate-configuration --directory .
 ```

@@ -168,7 +168,8 @@ jobs:
     - name: Refuse untagged publication
       if: inputs.publish && !inputs.tag
       run: |
-        echo "FAIL: registry publication requires an explicit version tag; run a tagged release or tagged recovery dispatch" >&2
+        echo "FAIL: registry publication requires an explicit version tag; run a tagged " \
+          "release or tagged recovery dispatch" >&2
         exit 1
 
     # An untagged dispatch publishes nothing, so the gate that refuses a release from
@@ -187,7 +188,8 @@ jobs:
         echo "Checking gates for target SHA ${SHA}..."
 
         # Verify CI
-        CI_RUN=$(gh run list --repo "${{ github.repository }}" --workflow=ci.yml --commit "$SHA" --limit 1 --json status,conclusion --jq '.[0] // {}')
+        CI_RUN=$(gh run list --repo "${{ github.repository }}" --workflow=ci.yml \
+          --commit "$SHA" --limit 1 --json status,conclusion --jq '.[0] // {}')
         CI_STATUS=$(echo "$CI_RUN" | jq -r '.status // "missing"')
         CI_CONCLUSION=$(echo "$CI_RUN" | jq -r '.conclusion // "none"')
         echo "CI on ${SHA}: status=${CI_STATUS} conclusion=${CI_CONCLUSION}"
@@ -220,7 +222,9 @@ jobs:
             || echo "SUMMARY: gate job detail could not be rendered for run ${GATE_RUN_ID}"
         }
         while :; do
-          GATE_RUN=$(gh run list --repo "${{ github.repository }}" --workflow=pre-release-gate.yml --commit "$SHA" --limit 1 --json databaseId,status,conclusion --jq '.[0] // {}')
+          GATE_RUN=$(gh run list --repo "${{ github.repository }}" \
+            --workflow=pre-release-gate.yml --commit "$SHA" --limit 1 \
+            --json databaseId,status,conclusion --jq '.[0] // {}')
           GATE_RUN_ID=$(echo "$GATE_RUN" | jq -r '.databaseId // "missing"')
           GATE_STATUS=$(echo "$GATE_RUN" | jq -r '.status // "missing"')
           GATE_CONCLUSION=$(echo "$GATE_RUN" | jq -r '.conclusion // "none"')
@@ -232,7 +236,8 @@ jobs:
             GATE_DETAIL="$(gate_refusal_detail)"
             printf '%s\n' "${GATE_DETAIL}"
             GATE_SUMMARY="$(printf '%s\n' "${GATE_DETAIL}" | sed -n 's/^SUMMARY: //p')"
-            echo "::error::Refusing release: Pre-Release Gate on ${SHA} had no verdict within 30m (last seen ${GATE_STATUS}/${GATE_CONCLUSION}). ${GATE_SUMMARY}"
+            echo "::error::Refusing release: Pre-Release Gate on ${SHA} had no verdict within " \
+              "30m (last seen ${GATE_STATUS}/${GATE_CONCLUSION}). ${GATE_SUMMARY}"
             exit 1
           fi
           sleep 60
@@ -241,7 +246,8 @@ jobs:
           GATE_DETAIL="$(gate_refusal_detail)"
           printf '%s\n' "${GATE_DETAIL}"
           GATE_SUMMARY="$(printf '%s\n' "${GATE_DETAIL}" | sed -n 's/^SUMMARY: //p')"
-          echo "::error::Refusing release: Pre-Release Gate on ${SHA} is ${GATE_STATUS}/${GATE_CONCLUSION}, expected completed/success. ${GATE_SUMMARY}"
+          echo "::error::Refusing release: Pre-Release Gate on ${SHA} is " \
+            "${GATE_STATUS}/${GATE_CONCLUSION}, expected completed/success. ${GATE_SUMMARY}"
           exit 1
         fi
       env:
@@ -663,7 +669,8 @@ jobs:
         version_published() {
           local crate="$1" path
           path="$(bash scripts/crates-io-index-path.sh "${crate}")"
-          curl -sL --connect-timeout 5 --max-time 25 "https://index.crates.io/${path}" | grep -qF "\"vers\":\"${VERSION}\""
+          curl -sL --connect-timeout 5 --max-time 25 "https://index.crates.io/${path}" \
+            | grep -qF "\"vers\":\"${VERSION}\""
         }
 
         FAILED=""
@@ -690,7 +697,8 @@ jobs:
               # with no matching trusted publisher: the token is scoped to the subset
               # that matched. Aborting here is what makes the gap visible instead of
               # burning the rest of the run; the reconciliation step names what landed.
-              echo "::error title=Crates.io credential::credential rejected while publishing ${crate}; aborting instead of repeating it per crate"
+              echo "::error title=Crates.io credential::credential rejected while publishing " \
+                "${crate}; aborting instead of repeating it per crate"
               exit 1
             fi
             FAILED="${FAILED} ${crate}"
@@ -714,7 +722,8 @@ jobs:
         fi
         CRATE_PATH="$(bash scripts/crates-io-index-path.sh "${CSM_ROOT_CRATE}")"
         if [ "${DRY_RUN}" != "true" ] \
-          && curl -sL --connect-timeout 5 --max-time 25 "https://index.crates.io/${CRATE_PATH}" | grep -qF "\"vers\":\"${VERSION}\""; then
+          && curl -sL --connect-timeout 5 --max-time 25 "https://index.crates.io/${CRATE_PATH}" \
+            | grep -qF "\"vers\":\"${VERSION}\""; then
           echo "⏭️ ${CSM_ROOT_CRATE}@${VERSION} already on crates.io, skipping"
         else
           echo "Publishing ${CSM_ROOT_CRATE}@${VERSION}..."
@@ -733,7 +742,8 @@ jobs:
         DUCKDB_PATH="$(bash scripts/crates-io-index-path.sh "${CSM_DUCKDB_CRATE}")"
         ROOT_PATH="$(bash scripts/crates-io-index-path.sh "${CSM_ROOT_CRATE}")"
         if [ "${DRY_RUN}" != "true" ] \
-          && curl -sL --connect-timeout 5 --max-time 25 "https://index.crates.io/${DUCKDB_PATH}" | grep -qF "\"vers\":\"${VERSION}\""; then
+          && curl -sL --connect-timeout 5 --max-time 25 "https://index.crates.io/${DUCKDB_PATH}" \
+            | grep -qF "\"vers\":\"${VERSION}\""; then
           echo "⏭️ ${CSM_DUCKDB_CRATE}@${VERSION} already on crates.io, skipping"
           exit 0
         fi
@@ -747,7 +757,8 @@ jobs:
         # registry: the root version has to be in the index before this publish.
         echo "Waiting for ${CSM_ROOT_CRATE}@${VERSION} in sparse index..."
         for attempt in $(seq 1 30); do
-          if curl -sL --connect-timeout 5 --max-time 25 "https://index.crates.io/${ROOT_PATH}" | grep -qF "\"vers\":\"${VERSION}\""; then
+          if curl -sL --connect-timeout 5 --max-time 25 "https://index.crates.io/${ROOT_PATH}" \
+            | grep -qF "\"vers\":\"${VERSION}\""; then
             echo "✅ ${CSM_ROOT_CRATE}@${VERSION} visible"
             break
           fi
@@ -771,7 +782,8 @@ jobs:
         MISSING=""
         for crate in ${CSM_PUBLISH_CRATES}; do
           path="$(bash scripts/crates-io-index-path.sh "${crate}")"
-          if curl -sL --connect-timeout 5 --max-time 25 "https://index.crates.io/${path}" | grep -qF "\"vers\":\"${VERSION}\""; then
+          if curl -sL --connect-timeout 5 --max-time 25 "https://index.crates.io/${path}" \
+            | grep -qF "\"vers\":\"${VERSION}\""; then
             echo "✅ crates.io/${crate}@${VERSION}: Published"
           else
             echo "❌ crates.io/${crate}@${VERSION}: Missing"
@@ -779,7 +791,8 @@ jobs:
           fi
         done
         if [ -n "${MISSING}" ]; then
-          echo "::error title=Partial publish::still missing from the index:${MISSING} -- re-dispatch release.yml for tag v${VERSION}"
+          echo "::error title=Partial publish::still missing from the index:${MISSING} -- " \
+            "re-dispatch release.yml for tag v${VERSION}"
           exit 1
         fi
         echo "All nine crates are live at ${VERSION}"
@@ -1045,7 +1058,8 @@ jobs:
         # publish order plus csm-duckdb; csm-cli/csm-wasm and csm-ci-selection
         # (workspace tooling, `publish = false`) are workspace members that are
         # never published to crates.io.
-        CRATES_PUBLISHED="csm-chaos csm-core-lib csm-traits csm-embedding csm-memory csm-retrieval csm-persistence chaotic_semantic_memory csm-duckdb"
+        CRATES_PUBLISHED="csm-chaos csm-core-lib csm-traits csm-embedding csm-memory "
+        CRATES_PUBLISHED+="csm-retrieval csm-persistence chaotic_semantic_memory csm-duckdb"
         for crate in ${CRATES_PUBLISHED}; do
           if ! check_with_retry "crates.io/${crate}" "published_on_crates_io ${crate}"; then :; fi
         done
@@ -1064,7 +1078,8 @@ jobs:
           EXPECTED_ASSETS="${EXPECTED_ASSETS} csm-${platform}-${arch}.tar.gz"
         done < <(jq -r '.[] | [.platform, .arch] | @tsv' <<< "${CLI_MATRIX}")
         EXPECTED_COUNT="$(wc -w <<< "${EXPECTED_ASSETS}" | tr -d ' ')"
-        ASSETS="$(timeout 60 gh release view "v${VERSION}" --repo ${{ github.repository }} --json assets --jq '.assets[].name' 2>/dev/null || true)"
+        ASSETS="$(timeout 60 gh release view "v${VERSION}" --repo ${{ github.repository }} \
+          --json assets --jq '.assets[].name' 2>/dev/null || true)"
         if [ -z "${ASSETS}" ]; then
           ERRORS="${ERRORS}github-assets; "
           echo "❌ GitHub Release assets: missing (no release or no assets)" >> $GITHUB_STEP_SUMMARY
@@ -1085,7 +1100,8 @@ jobs:
 
         if [ -n "$ERRORS" ]; then
           if [ "$BUDGET_HIT" = 1 ]; then
-            echo "⚠️ Verification budget (${BUDGET_SECONDS}s) exhausted; probes marked Unverified were not answered in time." >> $GITHUB_STEP_SUMMARY
+            echo "⚠️ Verification budget (${BUDGET_SECONDS}s) exhausted; probes marked Unverified " \
+              "were not answered in time." >> $GITHUB_STEP_SUMMARY
             echo "::error::Partial release detected! Missing: ${ERRORS} (verification budget exhausted)"
           else
             echo "::error::Partial release detected! Missing: ${ERRORS}"
@@ -1144,7 +1160,8 @@ jobs:
     # Render the verdict from explicit sibling results, not a fixed sentence:
     # `if: always()` alone is what let a partial or absent release read as
     # routine; the results are read in scripts/release-verdict.sh.
-    needs: [validate, build-cli-matrix, build-wasm, create-github-release, publish-npm-wasm, publish-npm-cli, publish-crates, verify-release, verify-windows-npm]
+    needs: [validate, build-cli-matrix, build-wasm, create-github-release, publish-npm-wasm,
+      publish-npm-cli, publish-crates, verify-release, verify-windows-npm]
     if: always()
     permissions:
       contents: read

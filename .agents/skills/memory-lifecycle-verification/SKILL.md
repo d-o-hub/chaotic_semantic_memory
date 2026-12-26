@@ -40,6 +40,7 @@ csm --database "$DB_PATH" associate "test::lifecycle::alpha" "test::lifecycle::b
 ```
 
 Expected:
+
 - `probe` can find `test::lifecycle::alpha`
 - DB row exists for both concepts and one association
 
@@ -52,6 +53,7 @@ csm --database "$ARTIFACT_DIR/roundtrip.db" probe "test::lifecycle::alpha" -k 3 
 ```
 
 Expected:
+
 - exported file exists and is non-empty
 - imported DB returns matching IDs and metadata
 
@@ -65,6 +67,7 @@ csm --database "$DB_PATH" inject "archive::test::lifecycle::alpha" \
 ```
 
 Expected:
+
 - archive marker exists in DB
 - audit artifact records source, timestamp, and target
 
@@ -73,6 +76,7 @@ Expected:
 Use native delete command when available. If not available, run retention policy that tombstones the concept.
 
 Expected:
+
 - deleted/tombstoned concept cannot be returned as active memory
 - no orphaned associations to deleted ID
 
