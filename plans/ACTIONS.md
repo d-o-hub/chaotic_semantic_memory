@@ -16,6 +16,16 @@
 > reconciliation snapshot the file. Do not re-add completed entries.
 
 ```yaml
+# Last session note 2026-12-26: the queue stays empty. #1189's owner decision arrived — **option 1**,
+# macOS CLI builds to a nightly schedule — so `Build CLI (macos-arm64|x64)` left `ci.yml`'s
+# `build-cli-cross` matrix for `.github/workflows/cli-macos-nightly.yml` (05:00 UTC cron +
+# `workflow_dispatch`, `fail-fast: false`). What used to redden `main` without testing anything is now a
+# nightly red nothing gates on, and the next tick is the retry. Two facts the decision record carries
+# because the issue's own premise did not hold: this tree has **no macOS test job** (`test-core-arm64` is
+# `ubuntu-24.04-arm`, i.e. Linux/NEON), so the nightly build is now the only macOS compile signal; and
+# `ci-auto-retry.yml` remains live only for in-repo PR heads (#1115), since no `ci.yml` run can carry a
+# macOS CLI job any more. Still open and owner-only: #1070 (revoke the legacy crates.io token, then one
+# release proving OIDC still publishes 9/9) — neither half is a diff.
 # Last session note 2026-12-24: the queue stays empty. Follow-up to the 2026-12-22 selector fix
 # (`dependabot_fuzz_grouped_1190`): #1188 merged as `bcfa259c`, so a `/fuzz` lockfile bump now selects
 # `fuzz-build` alone; the `/fuzz` dependabot ecosystem then got the root ecosystem's

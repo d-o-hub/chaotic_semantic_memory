@@ -531,7 +531,17 @@ jobs:
     - name: Build CLI
       run: cargo build --release -p chaotic_semantic_memory --bin csm --features cli --target x86_64-unknown-linux-gnu --locked
 
-  # Cross-platform CLI (arm64/macOS/Windows): PR path-filtered or always on push to main.
+  # Cross-platform CLI (arm64/Windows): PR path-filtered or always on push to main.
+  #
+  # The two macOS entries moved to `cli-macos-nightly.yml` (issue #1189, owner
+  # option 1). A queued hosted-macOS job is given up on after ~15 minutes of
+  # runner acquisition with `steps: []` (actions/runner#4833), and 3 of 11
+  # completed `main` push runs went red on exactly that signature while no code
+  # job failed — each one blocking every `workflow_run` consumer until a human
+  # reran it. `ci-auto-retry.yml` only softened it (one retry, then a second
+  # flake stayed red). This tree has no macOS *test* job, so the nightly build is
+  # now the only macOS compile signal: it proves both `aarch64-` and
+  # `x86_64-apple-darwin` still build, within a day instead of per commit.
   build-cli-cross:
     name: Build CLI (${{ matrix.platform }}-${{ matrix.arch }})
     needs: [test, detect-changes]
@@ -544,14 +554,6 @@ jobs:
             arch: arm64
             runner: ubuntu-latest
             target: aarch64-unknown-linux-gnu
-          - platform: macos
-            arch: arm64
-            runner: macos-latest
-            target: aarch64-apple-darwin
-          - platform: macos
-            arch: x64
-            runner: macos-latest
-            target: x86_64-apple-darwin
           - platform: windows
             arch: x64
             runner: windows-latest

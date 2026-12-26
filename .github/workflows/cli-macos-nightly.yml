@@ -1,0 +1,87 @@
+name: CLI macOS Nightly
+
+# Issue #1189 (owner decision, option 1): `Build CLI (macos-arm64|x64)` left
+# `ci.yml`'s PR/push matrix and runs here on a nightly schedule instead.
+#
+# Why: a queued hosted-macOS job is given up on after ~15 minutes of runner
+# acquisition with `steps: []` (actions/runner#4833, github/docs#46930 — that
+# queue time is not `timeout-minutes`). Measured over the last 12 `main` push
+# runs on 2026-12-22/24, 3 of 11 completed runs went red on exactly that
+# signature with every code job green, and the cancellation reddened `main` —
+# which holds every `workflow_run` consumer, `auto-release.yml`'s
+# `prepare`/`ship` included — without having tested anything.
+#
+# Why a schedule and not a per-commit job: the build still has to be proven, but
+# it does not have to be proven on the commit. `main` can no longer be reddened
+# by runner acquisition, and a macOS packaging break is caught here within a day
+# (or via `workflow_dispatch` when a fix needs checking before the next tick).
+#
+# Why `fail-fast: false`: an acquisition loss on one arch must not cancel the
+# other — cancelling the sibling is the very signature this workflow exists to
+# stop paying for, and a cancelled matrix entry would hide whether the second
+# target still builds.
+#
+# This tree has no macOS *test* job (`test-core-arm64` runs on
+# `ubuntu-24.04-arm`, i.e. Linux/NEON), so what is asserted here is exactly what
+# the per-push job asserted: both `*-apple-darwin` targets still compile the
+# `cli` binary under `--locked`.
+#
+# `ci-auto-retry.yml` does not watch this workflow: its subject can no longer
+# appear in a `main` push run, and a lost runner here leaves nothing red to
+# retry — the next scheduled tick is the retry.
+
+on:
+  schedule:
+    # Nightly at 05:00 UTC, an hour off the weekly 04:00 evidence sweep.
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cli-macos-nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_BUILD_JOBS: "2"
+  CARGO_INCREMENTAL: "0"
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  build-cli-macos:
+    # Same job names as the per-push job it replaces, so the flake that moved
+    # here stays recognisable in a run's job list.
+    name: Build CLI (macos-${{ matrix.arch }})
+    runs-on: macos-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            target: aarch64-apple-darwin
+          - arch: x64
+            target: x86_64-apple-darwin
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4.1.7
+      with:
+        # The build reads the tree; the token is not needed past checkout.
+        persist-credentials: false
+
+    - name: Install Rust
+      uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+      with:
+        cache: false
+        target: ${{ matrix.target }}
+
+    - name: Cache Rust dependencies
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.7.3
+      with:
+        shared-key: cli
+
+    - name: Build CLI
+      run: |
+        cargo build --release -p chaotic_semantic_memory --bin csm --features cli \
+          --target ${{ matrix.target }} --locked

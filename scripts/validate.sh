@@ -265,10 +265,13 @@ echo "==> Squash subject fixture"
 "${SCRIPT_DIR}/test-check-squash-subject-length.sh"
 
 # Hosted-macOS runner flake retry (issue #1113). `ci-auto-retry-macos.sh` decides
-# whether a failed main-push CI run is the runner-acquisition flake (every
-# non-success job a cancelled `Build CLI (macos-*)`, no job already retried) and
-# reruns it; the fixture replays the decision against a stubbed `gh` — the
-# rerun POST, the one-shot guard and every out-of-scope refusal.
+# whether a failed CI run — a `main` push, or an in-repo PR head since #1115 — is
+# the runner-acquisition flake (every non-success job a cancelled `Build CLI
+# (macos-*)`, no job already retried) and reruns it; the fixture replays the
+# decision against a stubbed `gh` — the rerun POST, the one-shot guard and every
+# out-of-scope refusal. The `main` subject is historical since #1189 moved the
+# macOS CLI builds to `cli-macos-nightly.yml`; the logic and its fixture stay,
+# because PR heads still produce the signature.
 echo "==> CI auto-retry fixture"
 "${SCRIPT_DIR}/test-ci-auto-retry-macos.sh"
 

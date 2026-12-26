@@ -19,6 +19,16 @@
 # runs whose head lives in this repository. Fork heads stay refused:
 # auto-retrying a foreign head stretches the trust boundary this script draws.
 #
+# SUPERSEDED FOR `main` (issue #1189, 2026-12-25): the two `Build CLI
+# (macos-*)` entries left `ci.yml`'s matrix for the nightly
+# `.github/workflows/cli-macos-nightly.yml`, so no `main` push run can carry a
+# macOS CLI job and this script's `main` scope is now historical — the flake it
+# softens cost 3 of 11 completed push runs before the move. The decision logic
+# stays exactly as it is: it is still the qualifier for in-repo PR heads (the
+# scope #1115 added), and a rerun of an older `main` run is still evaluated
+# correctly. The nightly workflow is not watched from here: nothing gates on it,
+# so its own next tick is the retry.
+#
 # Qualification (ALL must hold; anything else exits 1 with a reason and reruns
 # nothing):
 #   - the run is `completed/failure` and either this repository's own `push` to
