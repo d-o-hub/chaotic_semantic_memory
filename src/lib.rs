@@ -62,6 +62,8 @@ pub mod framework_ttl_advanced;
 mod framework_ttl_purge;
 mod framework_validation;
 pub mod graph_traversal;
+#[cfg(not(target_arch = "wasm32"))]
+mod snapshot_publish;
 pub use csm_core_lib::hyperdim;
 #[cfg(all(not(target_arch = "wasm32"), feature = "mcp"))]
 pub mod mcp;

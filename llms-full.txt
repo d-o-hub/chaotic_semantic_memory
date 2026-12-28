@@ -737,6 +737,17 @@ Created by: [cargo-llms-txt](https://github.com/masinc/cargo-llms-txt)
 
 - pub use csm_memory::singularity_state::*
 
+### src/snapshot_publish.rs
+
+- impl SnapshotIo for SystemIo
+- impl Drop for faults::Armed
+- impl SnapshotIo for faults::FaultyIo
+
+### src/snapshot_publish_tests.rs
+
+- impl StubIo
+- impl super::SnapshotIo for StubIo
+
 ### src/wasm.rs
 
 - pub fn initialize_wasm
@@ -4678,6 +4689,45 @@ pub use csm_memory::singularity_retrieval::*;
 
 ```rust
 pub use csm_memory::singularity_state::*;
+```
+
+## src/snapshot_publish.rs
+
+### impl Drop for Armed
+
+```rust
+impl Drop for Armed {
+}
+```
+
+### impl SnapshotIo for FaultyIo
+
+```rust
+impl SnapshotIo for FaultyIo {
+}
+```
+
+### impl SnapshotIo for SystemIo
+
+```rust
+impl SnapshotIo for SystemIo {
+}
+```
+
+## src/snapshot_publish_tests.rs
+
+### impl StubIo
+
+```rust
+impl StubIo {
+}
+```
+
+### impl super::SnapshotIo for StubIo
+
+```rust
+impl super::SnapshotIo for StubIo {
+}
 ```
 
 ## src/wasm.rs
