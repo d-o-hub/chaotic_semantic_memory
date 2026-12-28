@@ -55,8 +55,13 @@ static TEMPORARY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 /// can be exercised without a full disk or an unrenameable directory.
 pub(crate) trait SnapshotIo {
     fn create_exclusive(&self, path: &Path) -> std::io::Result<File>;
-    fn write_payload(&self, file: &mut File, data: &[u8]) -> std::io::Result<()>;
-    fn sync_file(&self, file: &File) -> std::io::Result<()>;
+    /// Write every byte and push them to stable storage before this returns.
+    ///
+    /// Write and sync are one operation on purpose: a separate `sync` hook had no
+    /// observable effect, so the mutation gate could delete its body and every
+    /// test still passed. Fused with the write, an empty body loses the payload
+    /// and the export tests fail.
+    fn stage_payload(&self, file: &mut File, data: &[u8]) -> std::io::Result<()>;
     fn replace(&self, source: &Path, target: &Path) -> std::io::Result<()>;
     fn remove(&self, path: &Path) -> std::io::Result<()>;
 }
@@ -69,12 +74,9 @@ impl SnapshotIo for SystemIo {
         OpenOptions::new().write(true).create_new(true).open(path)
     }
 
-    fn write_payload(&self, file: &mut File, data: &[u8]) -> std::io::Result<()> {
+    fn stage_payload(&self, file: &mut File, data: &[u8]) -> std::io::Result<()> {
         file.write_all(data)?;
-        file.flush()
-    }
-
-    fn sync_file(&self, file: &File) -> std::io::Result<()> {
+        file.flush()?;
         file.sync_all()
     }
 
@@ -122,9 +124,7 @@ pub(crate) fn publish_snapshot_with<S: SnapshotIo>(
     data: &[u8],
 ) -> Result<()> {
     let (temporary, mut file) = create_temporary(io, target)?;
-    let staged = io
-        .write_payload(&mut file, data)
-        .and_then(|()| io.sync_file(&file));
+    let staged = io.stage_payload(&mut file, data);
     // The handle has to be closed before the rename: Windows refuses to replace
     // a file that is still open.
     drop(file);
@@ -198,12 +198,19 @@ fn discard<S: SnapshotIo>(io: &S, temporary: &Path) {
 /// file-backed file descriptors`, run 52343799898). The durability of a rename is
 /// not something an interpreter can model anyway, so the interpreter gets the
 /// same no-op Windows does; the file's own `sync_all` still runs under Miri.
-#[cfg(all(unix, not(miri)))]
-fn flush_directory(target: &Path) {
-    let directory = target
+/// The directory holding the destination, or the working directory for a bare
+/// file name. Extracted from the flush itself so a test can see the choice: the
+/// `fsync` has no observable effect, the path it opens does.
+fn snapshot_directory(target: &Path) -> &Path {
+    target
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
+        .unwrap_or_else(|| Path::new("."))
+}
+
+#[cfg(all(unix, not(miri)))]
+fn flush_directory(target: &Path) {
+    let directory = snapshot_directory(target);
 
     if let Err(error) = File::open(directory).and_then(|handle| handle.sync_all()) {
         tracing::warn!(
@@ -290,17 +297,13 @@ pub(crate) mod faults {
             SystemIo.create_exclusive(path)
         }
 
-        fn write_payload(&self, file: &mut File, data: &[u8]) -> std::io::Result<()> {
+        fn stage_payload(&self, file: &mut File, data: &[u8]) -> std::io::Result<()> {
             if self.0 != Some(Fault::ShortWrite) {
-                return SystemIo.write_payload(file, data);
+                return SystemIo.stage_payload(file, data);
             }
             let committed = SHORT_WRITE_BYTES.min(data.len());
             file.write_all(&data[..committed])?;
             Err(Error::new(ErrorKind::StorageFull, "injected short write"))
-        }
-
-        fn sync_file(&self, file: &File) -> std::io::Result<()> {
-            SystemIo.sync_file(file)
         }
 
         fn replace(&self, source: &Path, target: &Path) -> std::io::Result<()> {

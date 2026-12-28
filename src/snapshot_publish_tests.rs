@@ -9,7 +9,8 @@
 //! cases here and in `framework_ops_import_tests` do not disturb each other while
 //! they run in parallel.
 
-use crate::snapshot_publish::{faults, publish_snapshot};
+use crate::snapshot_publish::{faults, publish_snapshot, publish_snapshot_with};
+use std::sync::atomic::Ordering;
 
 const PREVIOUS_SNAPSHOT: &[u8] = b"{\"concepts\":[\"previous snapshot that must survive\"]}";
 const REPLACEMENT_SNAPSHOT: &[u8] = b"{\"concepts\":[\"replacement snapshot that must not land\"]}";
@@ -136,12 +137,19 @@ async fn a_missing_parent_directory_is_reported_without_a_temporary() {
         .unwrap()
         .join("absent/export.json");
 
+    let attempts_before = super::TEMPORARY_SEQUENCE.load(Ordering::Relaxed);
     let error = publish_snapshot(&target, PREVIOUS_SNAPSHOT.to_vec())
         .await
         .expect_err("a destination whose directory does not exist cannot be published");
     assert!(
-        matches!(error, csm_core_lib::error::MemoryError::Io(_)),
+        matches!(error, csm_core_lib::error::MemoryError::Io(ref failure)
+            if failure.kind() == std::io::ErrorKind::NotFound),
         "unexpected error: {error:?}"
+    );
+    assert_eq!(
+        super::TEMPORARY_SEQUENCE.load(Ordering::Relaxed) - attempts_before,
+        1,
+        "only a name collision is worth another candidate; any other create error is final"
     );
     assert!(
         !directory.path().join("absent").exists(),
@@ -189,5 +197,132 @@ async fn concurrent_publications_leave_one_complete_payload() {
         entries(directory.path()),
         vec!["export.json".to_string()],
         "every writer cleans up its own temporary file"
+    );
+}
+
+/// The `fsync` of the directory has no observable effect, but the path it opens
+/// does: a bare file name must resolve to the working directory, and a path with
+/// a parent to that parent.
+#[test]
+fn the_flushed_directory_is_the_destination_parent_or_the_working_directory() {
+    use crate::snapshot_publish::snapshot_directory;
+    use std::path::Path;
+
+    assert_eq!(
+        snapshot_directory(Path::new("export.json")),
+        Path::new("."),
+        "a bare file name is published in the working directory"
+    );
+    assert_eq!(
+        snapshot_directory(Path::new("/srv/snapshots/export.json")),
+        Path::new("/srv/snapshots"),
+        "an absolute destination is published next to itself"
+    );
+}
+
+/// A collision on the temporary name makes another candidate, it does not fail
+/// the export — the mutant that treats every create error as a collision, or
+/// every collision as fatal, is invisible without this double.
+struct CollidesThenSucceeds {
+    attempts: std::sync::atomic::AtomicUsize,
+}
+
+impl super::SnapshotIo for CollidesThenSucceeds {
+    fn create_exclusive(&self, path: &std::path::Path) -> std::io::Result<std::fs::File> {
+        if self.attempts.fetch_add(1, Ordering::SeqCst) == 0 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::AlreadyExists,
+                "injected name collision",
+            ));
+        }
+        super::SystemIo.create_exclusive(path)
+    }
+
+    fn stage_payload(&self, file: &mut std::fs::File, data: &[u8]) -> std::io::Result<()> {
+        super::SystemIo.stage_payload(file, data)
+    }
+
+    fn replace(&self, source: &std::path::Path, target: &std::path::Path) -> std::io::Result<()> {
+        super::SystemIo.replace(source, target)
+    }
+
+    fn remove(&self, path: &std::path::Path) -> std::io::Result<()> {
+        super::SystemIo.remove(path)
+    }
+}
+
+#[test]
+fn a_taken_temporary_name_is_retried_instead_of_failing_the_export() {
+    let directory = tempfile::tempdir().unwrap();
+    let target = destination(directory.path(), "export.json");
+    let io = CollidesThenSucceeds {
+        attempts: std::sync::atomic::AtomicUsize::new(0),
+    };
+
+    publish_snapshot_with(&io, &target, PREVIOUS_SNAPSHOT)
+        .expect("one collision must be retried, not reported");
+
+    assert_eq!(
+        io.attempts.load(Ordering::SeqCst),
+        2,
+        "publication must try a second candidate after the collision"
+    );
+    assert_eq!(std::fs::read(&target).unwrap(), PREVIOUS_SNAPSHOT);
+    assert_eq!(entries(directory.path()), vec!["export.json".to_string()]);
+}
+
+/// Every candidate taken: the retry budget is spent and the collision is
+/// reported, rather than looping forever or retrying fewer than the budget.
+struct NeverSucceeds {
+    attempts: std::sync::atomic::AtomicUsize,
+}
+
+impl super::SnapshotIo for NeverSucceeds {
+    fn create_exclusive(&self, _path: &std::path::Path) -> std::io::Result<std::fs::File> {
+        self.attempts.fetch_add(1, Ordering::SeqCst);
+        Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "injected name collision",
+        ))
+    }
+
+    fn stage_payload(&self, file: &mut std::fs::File, data: &[u8]) -> std::io::Result<()> {
+        super::SystemIo.stage_payload(file, data)
+    }
+
+    fn replace(&self, source: &std::path::Path, target: &std::path::Path) -> std::io::Result<()> {
+        super::SystemIo.replace(source, target)
+    }
+
+    fn remove(&self, path: &std::path::Path) -> std::io::Result<()> {
+        super::SystemIo.remove(path)
+    }
+}
+
+#[test]
+fn an_exhausted_retry_budget_reports_the_collision() {
+    let directory = tempfile::tempdir().unwrap();
+    let target = destination(directory.path(), "export.json");
+    let io = NeverSucceeds {
+        attempts: std::sync::atomic::AtomicUsize::new(0),
+    };
+
+    let error = publish_snapshot_with(&io, &target, PREVIOUS_SNAPSHOT)
+        .expect_err("no free temporary name must fail the export");
+
+    assert!(
+        matches!(error, csm_core_lib::error::MemoryError::Io(ref failure)
+            if failure.kind() == std::io::ErrorKind::AlreadyExists),
+        "unexpected error: {error:?}"
+    );
+    assert_eq!(
+        io.attempts.load(Ordering::SeqCst),
+        super::MAX_CREATE_ATTEMPTS as usize,
+        "the budget is the documented number of candidates"
+    );
+    assert_eq!(
+        entries(directory.path()),
+        Vec::<String>::new(),
+        "a publication that never got a file leaves nothing behind"
     );
 }
