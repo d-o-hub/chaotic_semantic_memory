@@ -220,16 +220,30 @@ fn the_flushed_directory_is_the_destination_parent_or_the_working_directory() {
     );
 }
 
-/// A collision on the temporary name makes another candidate, it does not fail
-/// the export — the mutant that treats every create error as a collision, or
-/// every collision as fatal, is invisible without this double.
-struct CollidesThenSucceeds {
+/// A collision on the temporary name makes another candidate; it must not fail
+/// the export, and a create error that is not a collision must not be retried.
+/// Both mutants are invisible without a double that fails on demand.
+struct StubIo {
+    budget: usize,
     attempts: std::sync::atomic::AtomicUsize,
 }
 
-impl super::SnapshotIo for CollidesThenSucceeds {
+impl StubIo {
+    fn new(budget: usize) -> Self {
+        Self {
+            budget,
+            attempts: std::sync::atomic::AtomicUsize::new(0),
+        }
+    }
+
+    fn attempts(&self) -> usize {
+        self.attempts.load(Ordering::SeqCst)
+    }
+}
+
+impl super::SnapshotIo for StubIo {
     fn create_exclusive(&self, path: &std::path::Path) -> std::io::Result<std::fs::File> {
-        if self.attempts.fetch_add(1, Ordering::SeqCst) == 0 {
+        if self.attempts.fetch_add(1, Ordering::SeqCst) < self.budget {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::AlreadyExists,
                 "injected name collision",
@@ -255,15 +269,13 @@ impl super::SnapshotIo for CollidesThenSucceeds {
 fn a_taken_temporary_name_is_retried_instead_of_failing_the_export() {
     let directory = tempfile::tempdir().unwrap();
     let target = destination(directory.path(), "export.json");
-    let io = CollidesThenSucceeds {
-        attempts: std::sync::atomic::AtomicUsize::new(0),
-    };
+    let io = StubIo::new(1);
 
     publish_snapshot_with(&io, &target, PREVIOUS_SNAPSHOT)
         .expect("one collision must be retried, not reported");
 
     assert_eq!(
-        io.attempts.load(Ordering::SeqCst),
+        io.attempts(),
         2,
         "publication must try a second candidate after the collision"
     );
@@ -271,41 +283,11 @@ fn a_taken_temporary_name_is_retried_instead_of_failing_the_export() {
     assert_eq!(entries(directory.path()), vec!["export.json".to_string()]);
 }
 
-/// Every candidate taken: the retry budget is spent and the collision is
-/// reported, rather than looping forever or retrying fewer than the budget.
-struct NeverSucceeds {
-    attempts: std::sync::atomic::AtomicUsize,
-}
-
-impl super::SnapshotIo for NeverSucceeds {
-    fn create_exclusive(&self, _path: &std::path::Path) -> std::io::Result<std::fs::File> {
-        self.attempts.fetch_add(1, Ordering::SeqCst);
-        Err(std::io::Error::new(
-            std::io::ErrorKind::AlreadyExists,
-            "injected name collision",
-        ))
-    }
-
-    fn stage_payload(&self, file: &mut std::fs::File, data: &[u8]) -> std::io::Result<()> {
-        super::SystemIo.stage_payload(file, data)
-    }
-
-    fn replace(&self, source: &std::path::Path, target: &std::path::Path) -> std::io::Result<()> {
-        super::SystemIo.replace(source, target)
-    }
-
-    fn remove(&self, path: &std::path::Path) -> std::io::Result<()> {
-        super::SystemIo.remove(path)
-    }
-}
-
 #[test]
 fn an_exhausted_retry_budget_reports_the_collision() {
     let directory = tempfile::tempdir().unwrap();
     let target = destination(directory.path(), "export.json");
-    let io = NeverSucceeds {
-        attempts: std::sync::atomic::AtomicUsize::new(0),
-    };
+    let io = StubIo::new(super::MAX_CREATE_ATTEMPTS as usize);
 
     let error = publish_snapshot_with(&io, &target, PREVIOUS_SNAPSHOT)
         .expect_err("no free temporary name must fail the export");
@@ -316,7 +298,7 @@ fn an_exhausted_retry_budget_reports_the_collision() {
         "unexpected error: {error:?}"
     );
     assert_eq!(
-        io.attempts.load(Ordering::SeqCst),
+        io.attempts(),
         super::MAX_CREATE_ATTEMPTS as usize,
         "the budget is the documented number of candidates"
     );

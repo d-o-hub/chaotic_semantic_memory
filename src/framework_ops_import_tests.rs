@@ -252,12 +252,10 @@ enum Format {
     Binary,
 }
 
-impl Format {
-    const fn file_name(self) -> &'static str {
-        match self {
-            Self::Json => "export.json",
-            Self::Binary => "export.csmb",
-        }
+fn file_name(format: Format) -> &'static str {
+    match format {
+        Format::Json => "export.json",
+        Format::Binary => "export.csmb",
     }
 }
 
@@ -311,7 +309,7 @@ async fn a_failed_publication_preserves_the_previous_snapshot(format: Format, fa
         .path()
         .canonicalize()
         .unwrap()
-        .join(format.file_name());
+        .join(file_name(format));
     let target_str = target.to_str().unwrap().to_string();
 
     let first = framework_with(&["kept"]).await;
@@ -335,7 +333,7 @@ async fn a_failed_publication_preserves_the_previous_snapshot(format: Format, fa
     );
     assert_eq!(
         directory_entries(directory.path()),
-        vec![format.file_name().to_string()],
+        vec![file_name(format).to_string()],
         "a handled publication failure must not leave its temporary file behind"
     );
 
@@ -380,7 +378,7 @@ async fn export_binary_replacement_failure_preserves_the_previous_snapshot() {
 async fn a_successful_export_replaces_the_previous_snapshot_for_both_formats() {
     for format in [Format::Json, Format::Binary] {
         let directory = tempfile::tempdir().unwrap();
-        let target = directory.path().join(format.file_name());
+        let target = directory.path().join(file_name(format));
         let target_str = target.to_str().unwrap();
 
         export(&framework_with(&["first"]).await, format, target_str)
@@ -400,7 +398,7 @@ async fn a_successful_export_replaces_the_previous_snapshot_for_both_formats() {
         assert!(reader.get_concept("first").await.unwrap().is_none());
         assert_eq!(
             directory_entries(directory.path()),
-            vec![format.file_name().to_string()],
+            vec![file_name(format).to_string()],
             "{format:?} must leave no temporary file next to the snapshot"
         );
     }
