@@ -406,6 +406,9 @@ async fn a_successful_export_replaces_the_previous_snapshot_for_both_formats() {
     }
 }
 
+/// Excluded from Miri for the reason the helper-level case gives: a multi-threaded
+/// runtime and real renames, whose atomicity belongs to the kernel.
+#[cfg(not(miri))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_exports_to_one_destination_publish_one_complete_snapshot() {
     let directory = tempfile::tempdir().unwrap();

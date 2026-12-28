@@ -190,7 +190,15 @@ fn discard<S: SnapshotIo>(io: &S, temporary: &Path) {
     }
 }
 
-#[cfg(unix)]
+/// Flush the directory entry the rename created, so the new snapshot survives a
+/// power cut rather than only a killed process.
+///
+/// Miri supports `fsync` for file-backed descriptors alone, so it aborts on the
+/// directory handle (`unsupported operation: fsync is only supported on
+/// file-backed file descriptors`, run 52343799898). The durability of a rename is
+/// not something an interpreter can model anyway, so the interpreter gets the
+/// same no-op Windows does; the file's own `sync_all` still runs under Miri.
+#[cfg(all(unix, not(miri)))]
 fn flush_directory(target: &Path) {
     let directory = target
         .parent()
@@ -206,7 +214,7 @@ fn flush_directory(target: &Path) {
     }
 }
 
-#[cfg(not(unix))]
+#[cfg(not(all(unix, not(miri))))]
 fn flush_directory(_target: &Path) {}
 
 /// Test-only failure injection.

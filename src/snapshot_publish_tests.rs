@@ -149,6 +149,9 @@ async fn a_missing_parent_directory_is_reported_without_a_temporary() {
     );
 }
 
+/// Excluded from Miri: it needs a multi-threaded runtime and real file renames,
+/// and rename atomicity is a property of the kernel, not of an interpreter.
+#[cfg(not(miri))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_publications_leave_one_complete_payload() {
     let directory = tempfile::tempdir().unwrap();
