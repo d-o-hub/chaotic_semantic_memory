@@ -2,6 +2,7 @@
 
 use crate::export_payload::{ExportConcept, ExportPayload};
 use crate::framework::ChaoticSemanticFramework;
+use crate::snapshot_publish::faults::{self, Fault};
 use csm_core_lib::error::MemoryError;
 use csm_core_lib::hyperdim::HVec10240;
 
@@ -239,5 +240,225 @@ async fn backup_and_restore_refuse_a_memory_only_framework() {
     assert!(
         !target.exists(),
         "a refused backup must not leave a destination file behind"
+    );
+}
+
+/// Which export/import pair a publication case drives. The two formats share one
+/// publication helper, so a fix in only one of them is the defect this parameter
+/// exists to catch.
+#[derive(Clone, Copy, Debug)]
+enum Format {
+    Json,
+    Binary,
+}
+
+impl Format {
+    const fn file_name(self) -> &'static str {
+        match self {
+            Self::Json => "export.json",
+            Self::Binary => "export.csmb",
+        }
+    }
+}
+
+async fn export(
+    framework: &ChaoticSemanticFramework,
+    format: Format,
+    path: &str,
+) -> csm_core_lib::error::Result<()> {
+    match format {
+        Format::Json => framework.export_json(path).await,
+        Format::Binary => framework.export_binary(path).await,
+    }
+}
+
+async fn import(
+    framework: &ChaoticSemanticFramework,
+    format: Format,
+    path: &str,
+) -> csm_core_lib::error::Result<usize> {
+    match format {
+        Format::Json => framework.import_json(path, false).await,
+        Format::Binary => framework.import_binary(path, false).await,
+    }
+}
+
+fn directory_entries(directory: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(directory)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().to_string())
+        .collect();
+    names.sort();
+    names
+}
+
+async fn framework_with(ids: &[&str]) -> ChaoticSemanticFramework {
+    let framework = memory_only_framework().await;
+    let concepts: Vec<(String, HVec10240)> = ids
+        .iter()
+        .map(|id| ((*id).to_string(), HVec10240::random()))
+        .collect();
+    framework.inject_concepts(&concepts).await.unwrap();
+    framework
+}
+
+/// Export a valid snapshot, then make the next export to the same destination fail
+/// in `fault`. The previous snapshot must still be on disk, still import, and no
+/// temporary file may survive the handled error.
+async fn a_failed_publication_preserves_the_previous_snapshot(format: Format, fault: Fault) {
+    let directory = tempfile::tempdir().unwrap();
+    let target = directory
+        .path()
+        .canonicalize()
+        .unwrap()
+        .join(format.file_name());
+    let target_str = target.to_str().unwrap().to_string();
+
+    let first = framework_with(&["kept"]).await;
+    export(&first, format, &target_str).await.unwrap();
+    let published = std::fs::read(&target).unwrap();
+
+    let replacement = framework_with(&["replacement"]).await;
+    let _armed = faults::arm(&target, fault);
+    let error = export(&replacement, format, &target_str)
+        .await
+        .expect_err("an exported snapshot cannot be published by a failing write");
+    assert!(
+        matches!(error, MemoryError::Io(_)),
+        "the export must surface the publication failure, got {error:?}"
+    );
+
+    assert_eq!(
+        std::fs::read(&target).unwrap(),
+        published,
+        "the destination must still hold the bytes of the previous export"
+    );
+    assert_eq!(
+        directory_entries(directory.path()),
+        vec![format.file_name().to_string()],
+        "a handled publication failure must not leave its temporary file behind"
+    );
+
+    let reader = memory_only_framework().await;
+    assert_eq!(
+        import(&reader, format, &target_str).await.unwrap(),
+        1,
+        "the preserved snapshot must still be importable"
+    );
+    assert!(
+        reader.get_concept("kept").await.unwrap().is_some(),
+        "the preserved snapshot must be the one that imported before the failure"
+    );
+    assert!(
+        reader.get_concept("replacement").await.unwrap().is_none(),
+        "the failed export must not have reached the destination"
+    );
+}
+
+#[tokio::test]
+async fn export_json_short_write_preserves_the_previous_snapshot() {
+    a_failed_publication_preserves_the_previous_snapshot(Format::Json, Fault::ShortWrite).await;
+}
+
+#[tokio::test]
+async fn export_json_replacement_failure_preserves_the_previous_snapshot() {
+    a_failed_publication_preserves_the_previous_snapshot(Format::Json, Fault::ReplaceFailure).await;
+}
+
+#[tokio::test]
+async fn export_binary_short_write_preserves_the_previous_snapshot() {
+    a_failed_publication_preserves_the_previous_snapshot(Format::Binary, Fault::ShortWrite).await;
+}
+
+#[tokio::test]
+async fn export_binary_replacement_failure_preserves_the_previous_snapshot() {
+    a_failed_publication_preserves_the_previous_snapshot(Format::Binary, Fault::ReplaceFailure)
+        .await;
+}
+
+#[tokio::test]
+async fn a_successful_export_replaces_the_previous_snapshot_for_both_formats() {
+    for format in [Format::Json, Format::Binary] {
+        let directory = tempfile::tempdir().unwrap();
+        let target = directory.path().join(format.file_name());
+        let target_str = target.to_str().unwrap();
+
+        export(&framework_with(&["first"]).await, format, target_str)
+            .await
+            .unwrap();
+        export(&framework_with(&["second"]).await, format, target_str)
+            .await
+            .unwrap();
+
+        let reader = memory_only_framework().await;
+        assert_eq!(
+            import(&reader, format, target_str).await.unwrap(),
+            1,
+            "{format:?} must round-trip the replacement snapshot alone"
+        );
+        assert!(reader.get_concept("second").await.unwrap().is_some());
+        assert!(reader.get_concept("first").await.unwrap().is_none());
+        assert_eq!(
+            directory_entries(directory.path()),
+            vec![format.file_name().to_string()],
+            "{format:?} must leave no temporary file next to the snapshot"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_exports_to_one_destination_publish_one_complete_snapshot() {
+    let directory = tempfile::tempdir().unwrap();
+    let target = directory.path().join("export.json");
+    let target_str = target.to_str().unwrap().to_string();
+
+    let mut tasks = Vec::new();
+    for writer in 0..4 {
+        let target_str = target_str.clone();
+        tasks.push(tokio::spawn(async move {
+            let ids: Vec<String> = (0..5).map(|index| format!("{writer}-{index}")).collect();
+            let borrowed: Vec<&str> = ids.iter().map(String::as_str).collect();
+            let framework = framework_with(&borrowed).await;
+            export(&framework, Format::Json, &target_str).await.unwrap();
+            writer
+        }));
+    }
+    for task in tasks {
+        task.await.unwrap();
+    }
+
+    let reader = memory_only_framework().await;
+    let imported = import(&reader, Format::Json, &target_str).await.unwrap();
+    assert_eq!(
+        imported, 5,
+        "the destination must decode as one writer's complete payload, not a mix of two"
+    );
+    let mut survivor = None;
+    for writer in 0..4 {
+        let mut complete = true;
+        for index in 0..5 {
+            if reader
+                .get_concept(&format!("{writer}-{index}"))
+                .await
+                .unwrap()
+                .is_none()
+            {
+                complete = false;
+                break;
+            }
+        }
+        if complete {
+            survivor = Some(writer);
+            break;
+        }
+    }
+    assert!(
+        survivor.is_some(),
+        "the published snapshot must be one writer's complete set of concepts"
+    );
+    assert_eq!(
+        directory_entries(directory.path()),
+        vec!["export.json".to_string()],
+        "concurrent exporters must each clean up their own temporary file"
     );
 }

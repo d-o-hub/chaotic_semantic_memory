@@ -12,6 +12,7 @@ use crate::export_payload::{
 use crate::framework::ChaoticSemanticFramework;
 use crate::framework_validation::{MAX_IMPORT_SIZE, validate_path};
 use crate::singularity::Concept;
+use crate::snapshot_publish::publish_snapshot;
 use csm_core_lib::error::{MemoryError, Result};
 use tokio::fs;
 use tracing::instrument;
@@ -40,8 +41,7 @@ impl ChaoticSemanticFramework {
             }
         };
         let data = serde_json::to_vec_pretty(&payload)?;
-        fs::write(validated_path, data).await?;
-        Ok(())
+        publish_snapshot(&validated_path, data).await
     }
 
     /// Securely read a file into bytes with size limit (CWE-770).
@@ -116,8 +116,7 @@ impl ChaoticSemanticFramework {
         };
 
         let data = encode_binary_export(&payload)?;
-        fs::write(validated_path, data).await?;
-        Ok(())
+        publish_snapshot(&validated_path, data).await
     }
 
     /// Import memory state from a binary payload.
