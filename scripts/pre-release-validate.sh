@@ -227,17 +227,17 @@ fi
 # ============================================================================
 section "6. WASM Build"
 
-WASM_TARGET="wasm32-unknown-unknown"
-if rustup target list --installed | grep -q "^${WASM_TARGET}$"; then
-    echo "Testing: cargo check --target wasm32-unknown-unknown -p chaotic_semantic_memory --features wasm"
-    if cargo check --target "${WASM_TARGET}" -p chaotic_semantic_memory --features wasm 2>&1 | tail -3; then
-        pass "WASM build passed"
-    else
-        fail "WASM build failed"
-    fi
-else
-    warn "WASM target not installed, skipping"
-fi
+# One owner for the invocation (issue #1203): this section used to run
+# `-p chaotic_semantic_memory --features wasm`, which cannot compile (E0433, the
+# native-only `csm` bin); scripts/check-wasm-target.sh runs the `-p csm-wasm`
+# check that ci.yml's wasm job proves, and skips when the target is absent.
+WASM_STATUS=0
+scripts/check-wasm-target.sh 2>&1 | tail -3 || WASM_STATUS=$?
+case "${WASM_STATUS}" in
+    0) pass "WASM build passed" ;;
+    3) warn "WASM target not installed, skipping" ;;
+    *) fail "WASM build failed" ;;
+esac
 
 # ============================================================================
 # SECTION 7: WASM Size Gate
