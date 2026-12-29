@@ -204,9 +204,9 @@ invocation, so the whole of stdout is a single JSON text and parses in one call
 csm --output-format json export -o backup.json | jq -r '.exported'
 ```
 
-| Command | Fields |
-|---------|--------|
-| `export` | `status`, `message`, `exported`, `path`, `warnings` |
+| Command  | Fields                                                       |
+| -------- | ------------------------------------------------------------ |
+| `export` | `status`, `message`, `exported`, `path`, `warnings`          |
 | `import` | `status`, `message`, `imported`, `path`, `merge`, `warnings` |
 
 `status` is `success` and `message` is the human sentence the table output shows.
