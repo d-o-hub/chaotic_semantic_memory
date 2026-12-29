@@ -124,9 +124,11 @@ jobs:
         target: wasm32-unknown-unknown
 
     - name: WASM smoke build
-      # Scoped to the root crate: a bare `cargo check --features wasm` selects every
-      # member now (issue #905), and the workspace is not wasm-buildable.
-      run: cargo check --target wasm32-unknown-unknown -p chaotic_semantic_memory --features wasm
+      # The invocation lives in scripts/check-wasm-target.sh: the copy scoped to the
+      # root crate here could not compile (issue #1203 — default features keep `cli`,
+      # so the native-only `csm` bin was built for wasm32). `--require-target` because
+      # this job installs the target above: a missing one is a failure, not a skip.
+      run: bash scripts/check-wasm-target.sh --require-target
 
   planning-state-check:
     runs-on: ubuntu-24.04

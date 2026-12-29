@@ -183,15 +183,16 @@ cmd_validate() {
   fi
 
   # 10. WASM target
-  if rustup target list --installed | grep -q "wasm32-unknown-unknown"; then
-    if cargo check --target wasm32-unknown-unknown --features wasm --quiet 2>&1; then
-      log_pass "WASM target compiles"
-    else
-      log_warn "WASM target check failed"
-    fi
-  else
-    log_warn "WASM target not installed, skipping"
-  fi
+  # The command and the presence test both live in scripts/check-wasm-target.sh
+  # (issue #1203): the copy here had no `-p`, selected every member and died on
+  # tokio's wasm feature gate.
+  WASM_STATUS=0
+  scripts/check-wasm-target.sh >/dev/null 2>&1 || WASM_STATUS=$?
+  case "${WASM_STATUS}" in
+    0) log_pass "WASM target compiles" ;;
+    3) log_warn "WASM target not installed, skipping" ;;
+    *) log_warn "WASM target check failed" ;;
+  esac
 
   # 11. Security: cargo audit (if available)
   if command -v cargo-audit &> /dev/null; then

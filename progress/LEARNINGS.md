@@ -2025,3 +2025,15 @@ and each shard's missed.txt even when all shard jobs pass. Run 50284350579 caugh
   set was identical, the *spelling* was not. Before reflowing a file, grep the fixtures and gates that read it for
   single-line regexes, and make them accumulate the continuation form rather than pinning the layout. Same family as
   the LOC caps: a reformat has second-order constraints in every consumer, not only in the linter.
+- **A gate that only runs on `main` is the copy that drifts (2026-12-29, #1203):** the
+  `wasm32` type-check was written four times. `ci.yml`'s wasm job and `scripts/validate.sh` were
+  fixed to `-p csm-wasm` by #905 *with a comment explaining the tokio wasm gate*; `pre-release-gate.yml`,
+  `pre-release-validate.sh` §6 and `release-manager.sh` kept their own copies and could never pass —
+  measured on `main` = `6737a95`, gate run 52397489228: `-p chaotic_semantic_memory --features wasm`
+  exits 101 on `E0433` (default features keep `cli`, so the native-only `csm` bin is built for wasm32),
+  a bare `--features wasm` exits 101 on `Only features sync,macros,io-util,rt,time are supported on wasm`,
+  and only `-p csm-wasm` exits 0. Two lessons: a fix that lands in the commands `main`'s own CI runs is
+  unproven for the copies that only run at release time, so grep the invocation everywhere and move it
+  into one owner rather than teaching each copy; and a red workflow whose *recorded* reason ("the drain
+  check refusing") can be true while a second, unrelated job also fails is a red nobody reads — the
+  gate's own job list, not the badge, is the evidence.

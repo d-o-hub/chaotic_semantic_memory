@@ -8,7 +8,6 @@ if [[ -f "${SCRIPT_DIR}/lib/lint_cache.sh" ]]; then
     source "${SCRIPT_DIR}/lib/lint_cache.sh"
 fi
 
-WASM_TARGET="wasm32-unknown-unknown"
 
 # A cached libduckdb-sys tree without `.complete` makes the next build abort in
 # its unpack (DirectoryNotEmpty) before a test runs (issue #1004). Repair it
@@ -156,16 +155,26 @@ while IFS= read -r -d '' file; do
   echo "ok: ${file} (${loc} LOC)"
 done < <(find src crates -type f -name '*.rs' -not -path '*/target/*' -print0)
 
-if rustup target list --installed | grep -q "^${WASM_TARGET}\$"; then
-  # -p csm-wasm, not a bare `--features wasm`: the root manifest's default-members
-  # now covers every member (issue #905), so a bare command selects the whole
-  # workspace and dies on tokio's wasm feature gate ("Only features sync,macros,
-  # io-util,rt,time are supported on wasm"). This is the same check the CI wasm
-  # job runs (ci.yml: `cargo check --target wasm32-unknown-unknown -p csm-wasm`).
-  echo "==> cargo check --target ${WASM_TARGET} -p csm-wasm"
-  cargo check --target "${WASM_TARGET}" -p csm-wasm
+# The invocation lives in scripts/check-wasm-target.sh: four copies of it had
+# drifted and three of them could not pass (issue #1203), including the
+# pre-release gate's. That script keeps the `-p csm-wasm` rationale and mirrors
+# ci.yml's wasm job; it skips when the target is absent.
+echo "==> scripts/check-wasm-target.sh"
+WASM_STATUS=0
+scripts/check-wasm-target.sh || WASM_STATUS=$?
+# 3 is the script's documented skip (target absent); every other non-zero is fatal.
+if [[ "${WASM_STATUS}" -ne 0 && "${WASM_STATUS}" -ne 3 ]]; then
+  exit "${WASM_STATUS}"
+fi
+
+# The wasm invocation is shared by four callers, so its failure mode is a fixture:
+# a wrong `-p`, target or extra feature must fail without a Rust build.
+if [[ -x "${SCRIPT_DIR}/test-check-wasm-target.sh" ]]; then
+  echo "==> Fixture: scripts/test-check-wasm-target.sh"
+  "${SCRIPT_DIR}/test-check-wasm-target.sh"
 else
-  echo "skip: ${WASM_TARGET} target not installed"
+  echo "Error: scripts/test-check-wasm-target.sh missing or not executable"
+  exit 1
 fi
 
 if [[ -x scripts/wasm_size_gate.sh ]]; then

@@ -36,8 +36,13 @@ world_state:
   #     → ci-truth tip=<sha> state=green|red|pending|stale|unavailable run=<id>
   # `state=green` only when the newest `main` push run's head SHA equals the current
   # origin/main tip. `ci-truth state=unavailable` (no gh auth) is *unverified*, not green.
-  # Scope: ci.yml. pre-release-gate and release are expected to be red while unlabelled PRs
-  # are open (#903/#969) — that is the drain check refusing, not a failed CI. A red whose
+  # Scope: ci.yml. pre-release-gate's *drain* job is red while unlabelled PRs are open
+  # (#903/#969) — but read the jobs, not the badge: on 2026-12-29 (main=6737a95, run
+  # 52397489228) the drain job passed and `wasm-smoke-build` failed, because the gate's
+  # `cargo check --target wasm32-unknown-unknown -p chaotic_semantic_memory --features wasm`
+  # cannot compile (E0433: default features keep `cli`, so the native-only `csm` bin is built
+  # for wasm32). That copy is now `scripts/check-wasm-target.sh` for all four callers (#1203).
+  # A red whose
   # log shows a runner cache collision or a magic-nix-cache 418 is infra: re-run the attempt
   # first (proved 2026-11-05, when attempt 2 of push run 42041881050 cleared on its own).
 
