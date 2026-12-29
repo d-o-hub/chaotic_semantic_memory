@@ -10,6 +10,23 @@ use crate::singularity::{Concept, Singularity};
 use csm_core_lib::error::{MemoryError, Result};
 use std::collections::HashSet;
 
+/// Counts-only preview of what an import would change, produced by
+/// [`ChaoticSemanticFramework::preview_import_payload`]. No ID lists are
+/// included; a later real import revalidates against current state, so this is
+/// a point-in-time estimate, not a guarantee.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ImportPreview {
+    pub namespace: String,
+    pub mode: String,
+    pub concepts_before: usize,
+    pub concepts_after: usize,
+    pub new_concepts: usize,
+    pub overlapping_concepts: usize,
+    pub removed_concepts: usize,
+    pub associations_before: usize,
+    pub associations_after: usize,
+}
+
 impl ChaoticSemanticFramework {
     /// Validate, stage, and atomically install an import payload.
     /// Attempt budget for the namespace-stability retry in
@@ -69,6 +86,83 @@ impl ChaoticSemanticFramework {
         }
         Err(MemoryError::database(format!(
             "import could not obtain a stable namespace after {} attempts; concurrent namespace switches kept cancelling the write",
+            Self::IMPORT_NAMESPACE_ATTEMPTS
+        )))
+    }
+
+    /// Validate and stage an import payload exactly as
+    /// [`Self::apply_import_payload`] would, then report the resulting counts
+    /// without installing state, writing persistence, or invalidating indexes.
+    ///
+    /// The preview shares the validation and state-preparation path with the
+    /// real import, so both agree on what is accepted. A later real import
+    /// revalidates against current state; this report is a point-in-time
+    /// estimate, not a guarantee.
+    pub(crate) async fn preview_import_payload(
+        &self,
+        concepts: &[Concept],
+        associations: &[(String, String, f32)],
+        merge: bool,
+    ) -> Result<ImportPreview> {
+        for _attempt in 0..Self::IMPORT_NAMESPACE_ATTEMPTS {
+            let ns = self.namespace().await;
+            if merge {
+                self.ensure_namespace_loaded(&ns).await?;
+            }
+            let _mutation = self.mutation_coordinator.lock().await;
+            if self.namespace().await != ns {
+                continue;
+            }
+
+            self.validate_import_payload(&ns, concepts, associations, merge)
+                .await?;
+            let staged = self
+                .prepare_import_state(&ns, concepts, associations, merge)
+                .await?;
+
+            let (concepts_before, associations_before, existing_ids) = {
+                let sing = self.singularity.read().await;
+                let existing_ids: HashSet<String> =
+                    sing.all_concepts(&ns).into_iter().map(|c| c.id).collect();
+                (
+                    sing.len(&ns),
+                    sing.all_associations(&ns).len(),
+                    existing_ids,
+                )
+            };
+
+            let imported_ids: HashSet<&str> = concepts.iter().map(|c| c.id.as_str()).collect();
+            let concepts_after = staged.len(&ns);
+            let associations_after = staged.all_associations(&ns).len();
+
+            let overlapping_concepts = imported_ids
+                .iter()
+                .filter(|id| existing_ids.contains(**id))
+                .count();
+            let new_concepts = imported_ids.len() - overlapping_concepts;
+            let removed_concepts = if merge {
+                0
+            } else {
+                existing_ids
+                    .iter()
+                    .filter(|id| !imported_ids.contains(id.as_str()))
+                    .count()
+            };
+
+            return Ok(ImportPreview {
+                namespace: ns,
+                mode: if merge { "merge" } else { "replace" }.to_string(),
+                concepts_before,
+                concepts_after,
+                new_concepts,
+                overlapping_concepts,
+                removed_concepts,
+                associations_before,
+                associations_after,
+            });
+        }
+        Err(MemoryError::database(format!(
+            "import preview could not obtain a stable namespace after {} attempts; concurrent namespace switches kept cancelling the read",
             Self::IMPORT_NAMESPACE_ATTEMPTS
         )))
     }
