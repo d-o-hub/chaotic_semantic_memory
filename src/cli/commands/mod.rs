@@ -129,6 +129,20 @@ pub async fn create_framework_with_namespace(
     create_framework_advanced(db_path, None, false, ns, 0).await
 }
 
+/// Build a framework for a read-only preview. When the database path does not
+/// exist yet, persistence is disabled so the preview never creates the file;
+/// the preview then reports against an empty store, which is the true "before"
+/// state of a missing database.
+pub async fn create_framework_for_preview(
+    db_path: Option<&std::path::Path>,
+    ns: &str,
+) -> Result<ChaoticSemanticFramework> {
+    match db_path {
+        Some(path) if !path.exists() => create_framework_advanced(None, None, false, ns, 0).await,
+        other => create_framework_advanced(other, None, false, ns, 0).await,
+    }
+}
+
 pub async fn create_framework_with_provider(
     db_path: Option<&std::path::Path>,
     provider_name: Option<&str>,

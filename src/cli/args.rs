@@ -249,6 +249,12 @@ pub struct ImportArgs {
 
     #[arg(long)]
     pub merge: bool,
+
+    /// Preview the import without modifying any state. Reports counts of new,
+    /// overlapping, and removed concepts plus association counts before/after.
+    /// A later real import revalidates against current state.
+    #[arg(long)]
+    pub dry_run: bool,
 }
 
 #[derive(Args, Debug, Clone)]

@@ -3,6 +3,9 @@
 //! Split from `framework_ops.rs` to respect the 500-LOC module ceiling.
 
 #[cfg(test)]
+#[path = "framework_ops_import_preview_tests.rs"]
+mod import_preview_tests;
+#[cfg(test)]
 #[path = "framework_ops_import_tests.rs"]
 mod import_transaction_tests;
 use crate::export_payload::{
@@ -10,6 +13,7 @@ use crate::export_payload::{
     encode_binary_export, export_to_concept, unix_now_secs,
 };
 use crate::framework::ChaoticSemanticFramework;
+use crate::framework_import_apply::ImportPreview;
 use crate::framework_validation::{MAX_IMPORT_SIZE, validate_path};
 use crate::singularity::Concept;
 use crate::snapshot_publish::publish_snapshot;
@@ -150,6 +154,56 @@ impl ChaoticSemanticFramework {
             .map(export_to_concept)
             .collect();
         self.apply_import_payload(&concepts, &payload.associations, merge)
+            .await
+    }
+
+    /// Preview a JSON import without modifying any state. Uses the same bounded
+    /// decoding, validation, and state preparation as [`Self::import_json`], but
+    /// stops before installing state, writing persistence, or invalidating
+    /// indexes. A later real import revalidates against current state.
+    #[instrument(err, skip(self), fields(path, merge))]
+    pub async fn preview_import_json(&self, path: &str, merge: bool) -> Result<ImportPreview> {
+        let validated_path = validate_path(path)?;
+        let bytes = self
+            .secure_read_file(&validated_path, MAX_IMPORT_SIZE)
+            .await?;
+        let payload: ExportPayload = serde_json::from_slice(&bytes)?;
+        let concepts: Vec<Concept> = payload
+            .concepts
+            .iter()
+            .cloned()
+            .map(export_to_concept)
+            .collect();
+        self.preview_import_payload(&concepts, &payload.associations, merge)
+            .await
+    }
+
+    /// Preview a binary import without modifying any state. Uses the same
+    /// bounded decoding, validation, and state preparation as
+    /// [`Self::import_binary`], but stops before installing state, writing
+    /// persistence, or invalidating indexes. A later real import revalidates
+    /// against current state.
+    #[instrument(err, skip(self), fields(path, merge))]
+    pub async fn preview_import_binary(&self, path: &str, merge: bool) -> Result<ImportPreview> {
+        let validated_path = validate_path(path)?;
+        let bytes = self
+            .secure_read_file(&validated_path, MAX_IMPORT_SIZE)
+            .await?;
+        let binary_payload = decode_binary_export(&bytes)?;
+        let payload =
+            binary_payload
+                .to_export_payload()
+                .map_err(|e| MemoryError::InvalidInput {
+                    field: "import_data".to_string(),
+                    reason: format!("failed to convert binary payload: {e}"),
+                })?;
+        let concepts: Vec<Concept> = payload
+            .concepts
+            .iter()
+            .cloned()
+            .map(export_to_concept)
+            .collect();
+        self.preview_import_payload(&concepts, &payload.associations, merge)
             .await
     }
 
