@@ -521,6 +521,25 @@ EXCLUDE_ARGS=(
   # body. `csm inject` exit statuses are covered by tests/cli_integration.rs, which
   # is the *integration* profile — this job deliberately runs --lib only.
   --exclude-re "run_inject"
+  # run_export / run_import (#1204) are the run_inject class: command bodies
+  # reached only from the binary's match arm, so `--lib` cannot kill
+  # "replace run_export -> Result<()> with Ok(())" nor a deleted emission arm —
+  # what these two commands produce IS stdout, and no --lib test can read it.
+  # What is decidable was extracted into pure helpers beside them
+  # (export_warnings/export_result, import_warnings/import_result, detect_format,
+  # is_binary_file) and those mutants ARE killed, because the `#[cfg(test)] mod
+  # tests` of the same two files carry the assertions and the profile runs them
+  # (`cargo test --lib -p chaotic_semantic_memory -- cli::commands::export::` and
+  # `cli::commands::import::` pass 8 tests). The rejected-success direction is
+  # also --lib-reachable: an invalid namespace and a missing import file both
+  # return Err before storage is opened, which is what kills the `-> Ok(())`
+  # mutant.
+  # Residual, stated plainly: the emission itself is covered by
+  # tests/cli_export_import_json.rs, which parses the whole of stdout with
+  # serde_json::from_slice — the *integration* profile, which this job
+  # deliberately does not run.
+  --exclude-re "run_export"
+  --exclude-re "run_import"
   # mcp::serve is the run_watch class: it is `serve_with_shutdown(config,
   # operator_shutdown())` (src/mcp/server.rs:72/97), so the body's work only
   # becomes observable in a process that receives SIGINT/SIGTERM — impossible

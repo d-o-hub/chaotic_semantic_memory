@@ -194,6 +194,49 @@ csm --database memory.db mcp serve \
 The `query` command also accepts `--compact` to trim long result text; it is a
 query flag, not an output-format value.
 
+### `import` and `export` JSON result objects
+
+`import` and `export` print **exactly one** JSON object per successful
+invocation, so the whole of stdout is a single JSON text and parses in one call
+(`serde_json::from_slice`, `jq .`, `json.load(sys.stdin)`):
+
+```bash
+csm --output-format json export -o backup.json | jq -r '.exported'
+```
+
+| Command | Fields |
+|---------|--------|
+| `export` | `status`, `message`, `exported`, `path`, `warnings` |
+| `import` | `status`, `message`, `imported`, `path`, `merge`, `warnings` |
+
+`status` is `success` and `message` is the human sentence the table output shows.
+`warnings` is always an array — empty when nothing was reported — and carries
+what used to be a separate warning line:
+
+```json
+{"status":"success","message":"exported 0 concepts to backup.json","exported":0,"path":"backup.json","warnings":["exporting empty memory state"]}
+{"status":"success","message":"imported 2 concepts from backup.json","imported":2,"path":"backup.json","merge":false,"warnings":["existing state cleared before import"]}
+```
+
+A failed `import` writes nothing to stdout: the error goes to stderr and the
+process exits with `3` (input error). Table output keeps stdout empty and reports
+progress on stderr, and `--output-format quiet` prints nothing at all.
+
+#### Migrating scripts that consumed the multi-line output
+
+Before this contract a successful run printed a `{"status":"success",…}` object,
+then a payload object holding `exported`/`imported`, `path` and `merge`; an empty
+export or a replacing import printed a `{"status":"warning",…}` object first.
+Parsers that took the last line or joined every line must change:
+
+- Parse stdout once. `tail -1`, `sed -n '$p'` and `grep '"exported"'` no longer
+  isolate the payload — the counts, `path` and `merge` moved into the single
+  object that also carries `status` and `message`. Names and types are unchanged.
+- Replace `tail -1 | jq '.exported'` with `jq '.exported'` (same for `imported`,
+  `path` and `merge`).
+- Read warnings from the `warnings` array instead of a separate
+  `{"status":"warning"}` line; an empty array means the run reported none.
+
 ## Exit Codes
 
 | Code | Meaning |
