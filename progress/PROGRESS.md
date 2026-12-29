@@ -3878,3 +3878,32 @@ every stage after that line was run by hand here as well (`validate-skill-format
 `check-audit-ignore-parity`, `check-bundled-ignore-reason`, and the eleven workflow-reading fixtures that name
 `ci.yml`/`release.yml`/`pre-publish` files) — all pass; `test-skill-memory-doc` needs a built `target/debug/csm` and is
 reported as unrun here, not passed.
+
+## 2026-12-29 — the pre-release WASM gate could not pass (#1203)
+
+`Pre-Release Gate` had been red on `main` and the recorded reason (`plans/GOAP_STATE.md`) was the PR
+drain check. On the head that closed #1201 there were no open PRs left, `pr-drain-check` passed, and
+`wasm-smoke-build` failed instead: the job ran
+`cargo check --target wasm32-unknown-unknown -p chaotic_semantic_memory --features wasm`, which keeps the
+default `cli` feature and therefore builds the native-only `csm` bin for wasm32, where `pub mod cli;` is
+`cfg`-ed out (exit 101, `E0433`). Two more copies of the same impossible command sat in
+`scripts/pre-release-validate.sh` §6 (a hard failure there, so the release path was blocked) and
+`scripts/release-manager.sh` step 10 (a warning that could never clear; its copy had no `-p` at all and
+died on tokio's wasm feature gate). `ci.yml`'s wasm job and `scripts/validate.sh` had been correct since
+#905, with the rationale in a comment.
+
+One owner now: `scripts/check-wasm-target.sh` runs `cargo check --target wasm32-unknown-unknown -p csm-wasm`
+and is called by all four sites; `--require-target` makes a missing toolchain a failure for the gate job,
+which installs the target on purpose, while the other callers keep the skip. Its fixture
+(`scripts/test-check-wasm-target.sh`, stub `cargo`/`rustup`, no Rust build, 13 assertions) pins the exact
+argv, that the root package is never selected, that cargo's status propagates, and both target-absence
+directions; it is wired into `validate.sh`. A skip is now a distinct exit code (3) rather than 0, so the
+four callers keep telling a skip from a pass: `validate.sh` tolerates 3 and dies on anything else,
+`pre-release-validate.sh` and `release-manager.sh` warn on 3 and fail on anything else, and the gate job
+passes `--require-target`, where a missing target is a failure. `ci.yml`'s wasm job keeps its inline
+`-p csm-wasm` line: it is the reference the script mirrors (and what the fixture's argv assertion pins),
+and that job is green as written. Verified on this head: the script exits 0 against the real
+tree, the fixture passes, `check-script-catalog.sh`, `check-actionlint.sh` (14 workflows),
+`test-validate-workflows.sh` (15/15, nothing skipped), `test-quality-gates.sh` and the opt-in ShellCheck
+gate (`--severity=warning`) are green. Out of scope and recorded: `pre-release-validate.sh:99` carries a
+pre-existing `SC2317` finding at *info* severity, below the gate's warning threshold.
