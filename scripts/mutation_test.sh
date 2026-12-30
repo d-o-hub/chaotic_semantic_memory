@@ -539,7 +539,7 @@ EXCLUDE_ARGS=(
   # serde_json::from_slice — the *integration* profile, which this job
   # deliberately does not run.
   --exclude-re "run_export"
-  --exclude-re "run_import"
+  --exclude-re "run_import\b"
   # mcp::serve is the run_watch class: it is `serve_with_shutdown(config,
   # operator_shutdown())` (src/mcp/server.rs:72/97), so the body's work only
   # becomes observable in a process that receives SIGINT/SIGTERM — impossible

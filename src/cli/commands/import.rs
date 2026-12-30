@@ -7,7 +7,11 @@ use tracing::instrument;
 use crate::cli::args::{ImportArgs, ImportFormat, OutputFormat};
 use crate::cli::error::{CliError, Result};
 
-use super::{create_framework_with_namespace, print_error, print_success, print_warning};
+use super::import_preview::run_import_preview;
+use super::{
+    create_framework_for_preview, create_framework_with_namespace, print_error, print_success,
+    print_warning,
+};
 
 const REPLACE_IMPORT_WARNING: &str = "existing state cleared before import";
 
@@ -25,11 +29,18 @@ pub async fn run_import(
         )));
     }
 
-    let framework: crate::framework::ChaoticSemanticFramework =
-        create_framework_with_namespace(db_path, &args.namespace).await?;
+    let framework: crate::framework::ChaoticSemanticFramework = if args.dry_run {
+        create_framework_for_preview(db_path, &args.namespace).await?
+    } else {
+        create_framework_with_namespace(db_path, &args.namespace).await?
+    };
 
     let path_str = args.input.to_string_lossy();
     let detected_format = detect_format(&args);
+
+    if args.dry_run {
+        return run_import_preview(&framework, &args, &path_str, detected_format, format).await;
+    }
 
     if matches!(format, OutputFormat::Table) {
         let mode = if args.merge { "merge" } else { "replace" };
@@ -129,7 +140,7 @@ fn detect_format(args: &ImportArgs) -> ImportFormat {
     }
 }
 
-fn is_binary_file(path: &Path) -> Result<bool> {
+pub(super) fn is_binary_file(path: &Path) -> Result<bool> {
     let metadata = std::fs::metadata(path).map_err(|e| {
         CliError::Io(std::io::Error::new(
             e.kind(),
@@ -156,18 +167,21 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::{
-        REPLACE_IMPORT_WARNING, detect_format, import_result, import_warnings, is_binary_file,
-        run_import,
+        REPLACE_IMPORT_WARNING, create_framework_for_preview, create_framework_with_namespace,
+        detect_format, import_result, import_warnings, is_binary_file, run_import,
     };
     use crate::cli::args::{ImportArgs, ImportFormat, OutputFormat};
+    use csm_core_lib::hyperdim::HVec10240;
     use std::path::{Path, PathBuf};
+    use tempfile::{TempDir, tempdir};
 
-    fn args_for(input: PathBuf) -> ImportArgs {
+    fn args(input: PathBuf, dry_run: bool) -> ImportArgs {
         ImportArgs {
             namespace: "_default".to_string(),
             input,
             format: ImportFormat::Auto,
             merge: false,
+            dry_run,
         }
     }
 
@@ -207,7 +221,7 @@ mod tests {
 
     #[test]
     fn detect_format_reads_the_binary_extensions() {
-        let mut args = args_for(PathBuf::from("snapshot.bin"));
+        let mut args = args(PathBuf::from("snapshot.bin"), false);
         assert_eq!(detect_format(&args), ImportFormat::Binary);
         args.input = PathBuf::from("snapshot.binary");
         assert_eq!(detect_format(&args), ImportFormat::Binary);
@@ -228,7 +242,7 @@ mod tests {
         let missing = dir.path().join("absent.json");
         let db = dir.path().join("memory.db");
 
-        let result = run_import(args_for(missing.clone()), Some(&db), OutputFormat::Quiet).await;
+        let result = run_import(args(missing.clone(), false), Some(&db), OutputFormat::Quiet).await;
         assert!(result.is_err(), "importing a nonexistent file must fail");
         assert!(
             !db.exists(),
@@ -255,6 +269,73 @@ mod tests {
         assert!(
             !is_binary_file(&tiny).unwrap(),
             "a header shorter than four bytes is treated as text"
+        );
+    }
+
+    /// Export a one-concept store to `dir` and return the export path.
+    async fn export_one(dir: &TempDir) -> std::path::PathBuf {
+        let db = dir.path().join("seed.db");
+        let out = dir.path().join("seed.json");
+        let fw = create_framework_with_namespace(Some(&db), "_default")
+            .await
+            .unwrap();
+        fw.inject_concept("seeded", HVec10240::zero())
+            .await
+            .unwrap();
+        fw.export_json(&out.to_string_lossy()).await.unwrap();
+        out
+    }
+
+    async fn concept_count(db: &Path) -> usize {
+        let fw = create_framework_for_preview(Some(db), "_default")
+            .await
+            .unwrap();
+        fw.ensure_namespace_loaded("_default").await.unwrap();
+        fw.stats().await.unwrap().concept_count
+    }
+
+    #[tokio::test]
+    async fn preview_leaves_missing_database_absent_and_real_import_writes_it() {
+        let dir = tempdir().unwrap();
+        let input = export_one(&dir).await;
+        let db = dir.path().join("target.db");
+
+        run_import(args(input.clone(), true), Some(&db), OutputFormat::Quiet)
+            .await
+            .unwrap();
+        assert!(!db.exists(), "dry run must not create the database");
+
+        run_import(args(input, false), Some(&db), OutputFormat::Quiet)
+            .await
+            .unwrap();
+        assert_eq!(concept_count(&db).await, 1);
+    }
+
+    #[tokio::test]
+    async fn preview_framework_opens_an_existing_database() {
+        let dir = tempdir().unwrap();
+        export_one(&dir).await;
+        assert_eq!(concept_count(&dir.path().join("seed.db")).await, 1);
+    }
+
+    #[tokio::test]
+    async fn preview_reports_unsupported_binary_version_as_incompatible() {
+        let dir = tempdir().unwrap();
+        let input = dir.path().join("future.bin");
+        let fw = create_framework_for_preview(None, "_default")
+            .await
+            .unwrap();
+        fw.export_binary(&input.to_string_lossy()).await.unwrap();
+        let mut bytes = std::fs::read(&input).unwrap();
+        bytes[8] = u8::MAX;
+        std::fs::write(&input, bytes).unwrap();
+
+        let err = run_import(args(input, true), None, OutputFormat::Quiet)
+            .await
+            .unwrap_err();
+        assert!(
+            err.to_string().contains("incompatible or corrupted"),
+            "{err}"
         );
     }
 }

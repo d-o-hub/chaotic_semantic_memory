@@ -247,6 +247,7 @@ Created by: [cargo-llms-txt](https://github.com/masinc/cargo-llms-txt)
 - pub fn create_framework
 - pub fn create_framework_with_ttl
 - pub fn create_framework_with_namespace
+- pub fn create_framework_for_preview
 - pub fn create_framework_with_provider
 - pub fn create_framework_advanced
 
@@ -416,6 +417,7 @@ Created by: [cargo-llms-txt](https://github.com/masinc/cargo-llms-txt)
 
 ### src/framework_import_apply.rs
 
+- pub struct ImportPreview
 - impl ChaoticSemanticFramework
 
 ### src/framework_metrics.rs
@@ -1642,6 +1644,7 @@ pub struct ImportArgs {
     pub input: PathBuf,
     pub format: ImportFormat,
     pub merge: bool,
+    pub dry_run: bool,
 }
 ```
 
@@ -2026,6 +2029,8 @@ pub fn run_history(args: HistoryArgs, db_path: Option<&Path>, format: OutputForm
 pub fn run_import(args: ImportArgs, db_path: Option<&Path>, format: OutputFormat) -> Result<()>
 ```
 
+## src/cli/commands/import_preview.rs
+
 ## src/cli/commands/index_dir.rs
 
 ### IndexDirSummary
@@ -2202,6 +2207,17 @@ Build a framework through the single CLI funnel.
 be raised from its default `0` (disabled) for a long-running process; it is
 fed to the existing `with_ttl_config` builder method and gates
 `framework_cleanup::spawn_cleanup_task` (ADR-0099).
+
+### create_framework_for_preview
+
+```rust
+pub fn create_framework_for_preview(db_path: Option<&std::path::Path>, ns: &str) -> Result<ChaoticSemanticFramework>
+```
+
+Build a framework for a read-only preview. When the database path does not
+exist yet, persistence is disabled so the preview never creates the file;
+the preview then reports against an empty store, which is the true "before"
+state of a missing database.
 
 ### create_framework_with_namespace
 
@@ -3167,6 +3183,28 @@ impl ChaoticSemanticFramework {
 
 ## src/framework_import_apply.rs
 
+### ImportPreview
+
+```rust
+#[derive(Debug, Clone, serde :: Serialize)]
+pub struct ImportPreview {
+    pub namespace: String,
+    pub mode: String,
+    pub concepts_before: usize,
+    pub concepts_after: usize,
+    pub new_concepts: usize,
+    pub overlapping_concepts: usize,
+    pub removed_concepts: usize,
+    pub associations_before: usize,
+    pub associations_after: usize,
+}
+```
+
+Counts-only preview of what an import would change, produced by
+[`ChaoticSemanticFramework::preview_import_payload`]. No ID lists are
+included; a later real import revalidates against current state, so this is
+a point-in-time estimate, not a guarantee.
+
 ### impl ChaoticSemanticFramework
 
 ```rust
@@ -3281,11 +3319,15 @@ impl ChaoticSemanticFramework {
     pub fn import_json(&self, path: &str, merge: bool) -> Result<usize>;
     pub fn export_binary(&self, path: &str) -> Result<()>;
     pub fn import_binary(&self, path: &str, merge: bool) -> Result<usize>;
+    pub fn preview_import_json(&self, path: &str, merge: bool) -> Result<ImportPreview>;
+    pub fn preview_import_binary(&self, path: &str, merge: bool) -> Result<ImportPreview>;
     pub fn backup(&self, path: &str) -> Result<()>;
     pub fn restore(&self, path: &str) -> Result<()>;
     pub fn concept_history(&self, id: &str, limit: usize) -> Result<Vec<crate::singularity::ConceptVersion>>;
 }
 ```
+
+## src/framework_ops_import_preview_tests.rs
 
 ## src/framework_ops_import_tests.rs
 

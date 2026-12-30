@@ -247,6 +247,7 @@ Created by: [cargo-llms-txt](https://github.com/masinc/cargo-llms-txt)
 - pub fn create_framework
 - pub fn create_framework_with_ttl
 - pub fn create_framework_with_namespace
+- pub fn create_framework_for_preview
 - pub fn create_framework_with_provider
 - pub fn create_framework_advanced
 
@@ -416,6 +417,7 @@ Created by: [cargo-llms-txt](https://github.com/masinc/cargo-llms-txt)
 
 ### src/framework_import_apply.rs
 
+- pub struct ImportPreview
 - impl ChaoticSemanticFramework
 
 ### src/framework_metrics.rs

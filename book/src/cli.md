@@ -222,6 +222,10 @@ A failed `import` writes nothing to stdout: the error goes to stderr and the
 process exits with `3` (input error). Table output keeps stdout empty and reports
 progress on stderr, and `--output-format quiet` prints nothing at all.
 
+`import --dry-run` also prints exactly one object, with its own preview fields
+(`dry_run`, `namespace`, `mode`, `format`, `path` and the before/after counts) and
+without `status`, `message` or `warnings`.
+
 #### Migrating scripts that consumed the multi-line output
 
 Before this contract a successful run printed a `{"status":"success",…}` object,
