@@ -229,3 +229,7 @@ fn is_binary_file(path: &Path) -> Result<bool> {
         .all(|b| b.is_ascii_graphic() || b.is_ascii_whitespace() || *b == b'{');
     Ok(!is_text)
 }
+
+#[cfg(test)]
+#[path = "import_tests.rs"]
+mod tests;
