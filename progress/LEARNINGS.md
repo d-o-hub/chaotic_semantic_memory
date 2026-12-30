@@ -2037,3 +2037,7 @@ and each shard's missed.txt even when all shard jobs pass. Run 50284350579 caugh
   into one owner rather than teaching each copy; and a red workflow whose *recorded* reason ("the drain
   check refusing") can be true while a second, unrelated job also fails is a red nobody reads — the
   gate's own job list, not the badge, is the evidence.
+
+- **A merge can widen an exclusion without a conflict (2026-12-30, #1206):** `--exclude-re "run_import"` was
+  exact on its branch; merging `main` added `run_import_preview`, which the same pattern silently dropped from
+  mutation testing. Re-list mutants after merging a branch that carries exclusions.

@@ -1,5 +1,11 @@
 # PROGRESS
 
+## 2026-12-30: #1206 merged with `main`, then roasted
+
+Resolved the `import.rs` conflict with `import --dry-run`, moved the preview into
+`import_preview.rs` and anchored the `run_import` mutation exclusion. Verdict:
+keep, merge by squash (`plans/PR_ROAST_2026_12_30.md`). Not merged.
+
 ## 2026-11-03: compacted the plans working set (ADR-0103)
 
 `plans/GOAP_STATE.md` 638 → 124 lines and `plans/ACTIONS.md` 55 KiB → 96 lines;

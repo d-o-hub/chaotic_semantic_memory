@@ -174,7 +174,8 @@ keep-exactly-one rules, folding a closed rival's test coverage into the keeper, 
   *constructs* a future asserts nothing but compilation, and
   `check-test-attributes.sh` cannot see that; a mutation exclusion is not judgeable by
   eye — `--exclude-re` matches the mutant *description*, `--exclude` is a file glob, and
-  `--exclude-re "mod::path"` silently matches nothing; and a new `pub mod` for an
+  `--exclude-re "mod::path"` silently matches nothing, and an unanchored `run_import` also
+  drops `run_import_preview` (#1206: anchor with `\b`, confirm with `cargo mutants --list`); and a new `pub mod` for an
   internal need is a public-API cost that `llms.txt` counts. Distrust an `--exclude` of a
   file whose only tests sit in a target the profile never runs — and apply that to your
   own branch first, because reachability is not sharpness: the fast profile is `--lib`

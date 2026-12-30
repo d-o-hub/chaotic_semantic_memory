@@ -8,6 +8,7 @@ pub mod export;
 pub mod get;
 pub mod history;
 pub mod import;
+mod import_preview;
 pub mod index_dir;
 pub mod index_jsonl;
 pub mod inject;

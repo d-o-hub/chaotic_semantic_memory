@@ -393,7 +393,8 @@ world_state:
   goap_state_duplicate_key_fixed: true
 
   # Must remain the LAST key and appear exactly once (see header).
-  action_last_completed: green_markdownlint_and_yamllint_hooks_1197  # 2026-12-26 (#1197, option 1):
+  action_last_completed: roast_pr_1206  # 2026-12-30: keep, merge by squash; plans/PR_ROAST_2026_12_30.md
+                               # Previous: green_markdownlint_and_yamllint_hooks_1197, 2026-12-26 (#1197, option 1):
                                #   the two hooks that needed `SKIP` on every commit are green on
                                #   `main`'s own tree, measured: `markdownlint` reported 8911 findings
                                #   across 27 rules (not the 7422 MD013 the issue tabulated — MD032/
