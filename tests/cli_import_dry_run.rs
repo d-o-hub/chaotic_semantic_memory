@@ -7,7 +7,7 @@
 
 use assert_cmd::Command;
 use assert_cmd::cargo::cargo_bin_cmd;
-use std::io::Write;
+use chaotic_semantic_memory::HVec10240;
 use std::path::Path;
 use tempfile::{NamedTempFile, TempDir};
 
@@ -34,7 +34,7 @@ fn write_export_json(
         .map(|id| {
             serde_json::json!({
                 "id": id,
-                "vector": vec![0.0f32; 10240],
+                "vector": HVec10240::zero(),
                 "metadata": {},
                 "created_at": 0,
                 "modified_at": 0,
@@ -273,8 +273,7 @@ fn dry_run_binary_format() {
     let dir = TempDir::new().unwrap();
     let db_path = dir.path().join("test.db");
     let seed_json = dir.path().join("seed.json");
-    let seed_bin = dir.path().join("seed.csmb");
-    let import_bin = dir.path().join("import.csmb");
+    let seed_bin = dir.path().join("seed.bin");
 
     // Seed A,B and export in both formats.
     for id in ["a", "b"] {
@@ -327,8 +326,6 @@ fn dry_run_binary_format() {
     assert_eq!(json_result["new_concepts"], 1);
     assert_eq!(json_result["overlapping_concepts"], 1);
     assert_eq!(json_result["removed_concepts"], 1);
-
-    let _ = import_bin; // unused path placeholder
 }
 
 #[test]
