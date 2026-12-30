@@ -2029,6 +2029,8 @@ pub fn run_history(args: HistoryArgs, db_path: Option<&Path>, format: OutputForm
 pub fn run_import(args: ImportArgs, db_path: Option<&Path>, format: OutputFormat) -> Result<()>
 ```
 
+## src/cli/commands/import_tests.rs
+
 ## src/cli/commands/index_dir.rs
 
 ### IndexDirSummary
